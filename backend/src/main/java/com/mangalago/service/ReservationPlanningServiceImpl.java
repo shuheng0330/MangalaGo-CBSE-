@@ -4,6 +4,7 @@ import com.mangalago.model.ComparisonResult;
 import com.mangalago.model.CoverageResult;
 import com.mangalago.model.Flight;
 import com.mangalago.model.Hotel;
+import com.mangalago.model.RefundEstimate;
 import com.mangalago.model.ReservationKey;
 import com.mangalago.model.ReservationStatus;
 import com.mangalago.model.TripDates;
@@ -15,7 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -89,6 +93,44 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
 
         return new ComparisonResult(found.get(0).id().equals(ids.get(0))
             ? found : List.of(found.get(1), found.get(0)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RefundEstimate estimateCancellationRefund(ReservationKey key, BigDecimal feePercent) {
+        if (feePercent.signum() < 0 || feePercent.compareTo(BigDecimal.valueOf(100)) > 0
+                || feePercent.stripTrailingZeros().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Enter a cancellation fee from 0 to 100% with up to two decimal places.");
+        }
+
+        BigDecimal bookingAmount = switch (key.type()) {
+            case FLIGHT -> flightRepository.findById(key.id())
+                .map(flight -> refundPrice(flight.getPrice()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight not found."));
+            case HOTEL -> hotelRepository.findById(key.id())
+                .map(this::hotelBookingAmount)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found."));
+        };
+
+        BigDecimal total = bookingAmount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal fee = total.multiply(feePercent.movePointLeft(2)).setScale(2, RoundingMode.HALF_UP);
+        return new RefundEstimate(total, fee, total.subtract(fee));
+    }
+
+    private BigDecimal hotelBookingAmount(Hotel hotel) {
+        long nights = ChronoUnit.DAYS.between(hotel.getCheckInDate(), hotel.getCheckOutDate());
+        if (nights <= 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Set checkout after check-in to estimate a refund.");
+        }
+        return refundPrice(hotel.getPricePerNight()).multiply(BigDecimal.valueOf(nights));
+    }
+
+    private BigDecimal refundPrice(Double price) {
+        if (price == null || !Double.isFinite(price) || price < 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Save a valid booking price to estimate a refund.");
+        }
+        return BigDecimal.valueOf(price);
     }
 
     private void checkTransition(ReservationStatus current, ReservationStatus next) {

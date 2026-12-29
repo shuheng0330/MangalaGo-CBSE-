@@ -5,6 +5,7 @@ import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
 import AccommodationCoverage from '../components/AccommodationCoverage';
 import ReservationActions from '../components/ReservationActions';
 import ReservationComparison from '../components/ReservationComparison';
+import ReservationRefundEstimate from '../components/ReservationRefundEstimate';
 import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
 
@@ -204,6 +205,9 @@ const TripDetails = () => {
                         }}
                       />
                     )}
+                    {flight.id !== undefined && (
+                      <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
+                    )}
                   </div>
                 ))}
               </div>
@@ -256,6 +260,13 @@ const TripDetails = () => {
                           const saved = await hotelAPI.updateStatus(Number(hotel.id), status);
                           setHotels(records => records.map(record => record.id === saved.data.id ? saved.data : record));
                         }}
+                      />
+                    )}
+                    {hotel.id !== undefined && (
+                      <ReservationRefundEstimate
+                        key={[hotel.pricePerNight, hotel.checkInDate, hotel.checkOutDate].join('/')}
+                        type="HOTEL"
+                        id={hotel.id}
                       />
                     )}
                   </div>

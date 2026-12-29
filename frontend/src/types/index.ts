@@ -33,6 +33,12 @@ export interface Flight {
 
 export type ReservationType = 'FLIGHT' | 'HOTEL';
 
+export interface RefundEstimate {
+  bookingAmount: number;
+  feeAmount: number;
+  refundAmount: number;
+}
+
 export interface ComparisonResult {
   options: {
     id: number;
