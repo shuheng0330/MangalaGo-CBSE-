@@ -1,5 +1,6 @@
 package com.mangalago.controller;
 
+import com.mangalago.model.CoverageResult;
 import com.mangalago.model.Hotel;
 import com.mangalago.service.HotelService;
 import com.mangalago.service.IReservationPlanning;
@@ -34,6 +35,11 @@ public class HotelController {
         return ResponseEntity.ok(hotelService.getHotelsByTripId(tripId));
     }
     
+    @GetMapping("/trip/{tripId}/coverage")
+    public ResponseEntity<CoverageResult> getAccommodationCoverage(@PathVariable Long tripId) {
+        return ResponseEntity.ok(reservationPlanning.checkAccommodationCoverage(tripId));
+    }
+
     @PostMapping("/trip/{tripId}")
     public ResponseEntity<Hotel> createHotel(@PathVariable Long tripId, @Valid @RequestBody Hotel hotel) {
         return ResponseEntity.status(HttpStatus.CREATED)

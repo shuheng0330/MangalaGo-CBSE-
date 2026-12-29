@@ -313,3 +313,12 @@
 .item-card .reservation-error {
   color: #991b1b;
 }
+
+.accommodation-coverage {
+  margin-bottom: 1.5rem;
+}
+
+.accommodation-coverage ul {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}

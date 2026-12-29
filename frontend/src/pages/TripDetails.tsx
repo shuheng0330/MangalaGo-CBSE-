@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI } from '../services/api';
 import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
+import AccommodationCoverage from '../components/AccommodationCoverage';
 import ReservationActions from '../components/ReservationActions';
 import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
@@ -214,6 +215,7 @@ const TripDetails = () => {
               <h2>Hotels</h2>
               <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>
             </div>
+            <AccommodationCoverage key={id} tripId={Number(id)} hotels={hotels} />
             {editingHotel && (
               <HotelForm
                 key={editingHotel === 'new' ? 'new' : editingHotel.id}

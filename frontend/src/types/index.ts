@@ -31,6 +31,10 @@ export interface Flight {
   notes?: string;
 }
 
+export interface CoverageResult {
+  missingNights: string[];
+}
+
 export interface Hotel {
   id?: number;
   reservationStatus?: ReservationStatus;

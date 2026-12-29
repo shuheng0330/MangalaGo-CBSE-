@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { Trip, Flight, Hotel, ReservationStatus, Activity, Budget, PackingList, PackingItem } from '../types';
+import type { Trip, Flight, Hotel, CoverageResult, ReservationStatus, Activity, Budget, PackingList, PackingItem } from '../types';
 
 const API_BASE_URL = 'http://localhost:8080/api';
 
@@ -39,6 +39,8 @@ export const hotelAPI = {
   getAll: () => api.get<Hotel[]>('/hotels'),
   getById: (id: number) => api.get<Hotel>(`/hotels/${id}`),
   getByTripId: (tripId: number) => api.get<Hotel[]>(`/hotels/trip/${tripId}`),
+  getAccommodationCoverage: (tripId: number, signal: AbortSignal) =>
+    api.get<CoverageResult>(`/hotels/trip/${tripId}/coverage`, { signal }),
   create: (tripId: number, hotel: Hotel) => api.post<Hotel>(`/hotels/trip/${tripId}`, hotel),
   update: (id: number, hotel: Hotel) => api.put<Hotel>(`/hotels/${id}`, hotel),
   updateStatus: (id: number, status: ReservationStatus) =>
