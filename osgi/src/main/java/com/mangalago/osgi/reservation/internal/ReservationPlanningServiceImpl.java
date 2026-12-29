@@ -1,12 +1,18 @@
 package com.mangalago.osgi.reservation.internal;
 
 import com.mangalago.osgi.demo.PenangTripStore;
+import com.mangalago.osgi.expense.IReservationExpense;
+import com.mangalago.osgi.expense.IReservationExpense.ExpenseSyncResult;
+import com.mangalago.osgi.expense.IReservationExpense.ReservationExpense;
 import com.mangalago.osgi.persistence.DemoDatabase;
 import com.mangalago.osgi.reservation.IReservationPlanning;
 import com.mangalago.osgi.reservation.ReservationStatus;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.ReferenceCardinality;
+import org.osgi.service.component.annotations.ReferencePolicy;
+import org.osgi.service.component.annotations.ReferencePolicyOption;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -14,6 +20,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -23,6 +30,10 @@ import java.util.stream.Collectors;
 public final class ReservationPlanningServiceImpl implements IReservationPlanning {
     private final PenangTripStore trips;
     private final ReservationJdbcStore store;
+
+    @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC,
+        policyOption = ReferencePolicyOption.GREEDY)
+    private volatile IReservationExpense reservationExpenses;
 
     @Activate
     public ReservationPlanningServiceImpl(@Reference PenangTripStore trips, @Reference DemoDatabase database) {
@@ -176,12 +187,61 @@ public final class ReservationPlanningServiceImpl implements IReservationPlannin
         return store.flightPackingContext(tripId);
     }
 
+    @Override
+    public ExpenseSyncResult recordReservationExpense(ReservationKey key, ExpenseDetails details) throws SQLException {
+        var members = details.splitMemberIds();
+        if (details.payerMemberId() == null || details.payerMemberId() <= 0 || members == null || members.isEmpty()
+                || members.size() > 100 || members.stream().anyMatch(member -> member == null || member <= 0)) {
+            throw new IllegalArgumentException("Enter a payer ID and up to 100 split member IDs as positive whole numbers.");
+        }
+        if (new HashSet<>(members).size() != members.size()) {
+            throw new IllegalArgumentException("Enter each split member once.");
+        }
+
+        return store.withLockedExpenseBooking(key, booking -> {
+            if (booking.status() != ReservationStatus.CONFIRMED) {
+                throw new IllegalStateException("Confirm the booking before recording its cost.");
+            }
+            BigDecimal amount = switch (key.type()) {
+                case FLIGHT -> bookingPrice(booking.price());
+                case HOTEL -> hotelBookingAmount(booking.price(), booking.checkIn(), booking.checkOut());
+            };
+            return expenseProvider().upsertReservationExpense(new ReservationExpense(booking.tripId(), key,
+                amount.setScale(2, RoundingMode.HALF_UP), details.payerMemberId(), List.copyOf(members)));
+        });
+    }
+
+    @Override
+    public Optional<ExpenseSyncResult> findReservationExpense(ReservationKey key) throws SQLException {
+        long tripId = store.expenseTripId(key);
+        return expenseProvider().findReservationExpense(tripId, key);
+    }
+
+    private IReservationExpense expenseProvider() {
+        IReservationExpense provider = reservationExpenses;
+        if (provider == null) {
+            throw new ExpenseServiceUnavailableException();
+        }
+        return provider;
+    }
+
+    public static final class ExpenseServiceUnavailableException extends RuntimeException {
+        private ExpenseServiceUnavailableException() {
+            super("Shared Expenses is not connected.");
+        }
+    }
+
     private BigDecimal hotelBookingAmount(Hotel hotel) {
-        long nights = ChronoUnit.DAYS.between(LocalDate.parse(hotel.checkInDate()), LocalDate.parse(hotel.checkOutDate()));
+        return hotelBookingAmount(hotel.pricePerNight(), LocalDate.parse(hotel.checkInDate()),
+            LocalDate.parse(hotel.checkOutDate()));
+    }
+
+    private static BigDecimal hotelBookingAmount(BigDecimal price, LocalDate checkIn, LocalDate checkOut) {
+        long nights = ChronoUnit.DAYS.between(checkIn, checkOut);
         if (nights <= 0) {
             throw new InvalidBookingAmountException("Set checkout after check-in to calculate the booking amount.");
         }
-        return bookingPrice(hotel.pricePerNight()).multiply(BigDecimal.valueOf(nights));
+        return bookingPrice(price).multiply(BigDecimal.valueOf(nights));
     }
 
     private static BigDecimal bookingPrice(BigDecimal price) {

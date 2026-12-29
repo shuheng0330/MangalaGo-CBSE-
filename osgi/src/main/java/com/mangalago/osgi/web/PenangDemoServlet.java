@@ -7,10 +7,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mangalago.osgi.demo.PenangTripStore;
 import com.mangalago.osgi.reservation.IReservationPlanning;
+import com.mangalago.osgi.reservation.IReservationPlanning.ExpenseDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.ReservationKey;
 import com.mangalago.osgi.reservation.ReservationStatus;
+import com.mangalago.osgi.reservation.internal.ReservationPlanningServiceImpl.ExpenseServiceUnavailableException;
 import com.mangalago.osgi.reservation.internal.ReservationPlanningServiceImpl.InvalidBookingAmountException;
 import com.mangalago.osgi.reservation.internal.ReservationPlanningServiceImpl.InvalidTripDatesException;
 import jakarta.servlet.Servlet;
@@ -43,6 +45,7 @@ import java.util.regex.Pattern;
 public final class PenangDemoServlet extends HttpServlet {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final System.Logger LOG = System.getLogger(PenangDemoServlet.class.getName());
+    private static final String RESERVATIONS_ROUTE = "/api/reservations";
     private static final String POSITIVE_ID = "([1-9][0-9]{0,18})";
     private static final Pattern ID = Pattern.compile("/" + POSITIVE_ID);
     private static final Pattern TRIP = Pattern.compile("/trip/" + POSITIVE_ID);
@@ -50,6 +53,7 @@ public final class PenangDemoServlet extends HttpServlet {
     private static final Pattern COMPARISON = Pattern.compile("/trip/" + POSITIVE_ID + "/compare");
     private static final Pattern BOOKED_PERIODS = Pattern.compile("/trip/" + POSITIVE_ID + "/booked-periods");
     private static final Pattern FLIGHT_PACKING_CONTEXT = Pattern.compile("/trip/" + POSITIVE_ID + "/flight-packing-context");
+    private static final Pattern EXPENSE = Pattern.compile("/([^/]+)/" + POSITIVE_ID + "/expense");
     private static final Pattern REFUND_ESTIMATE = Pattern.compile("/([^/]+)/" + POSITIVE_ID + "/refund-estimate");
     private static final Pattern STATUS = Pattern.compile("/status/(PLANNING|CONFIRMED|COMPLETED|CANCELLED)");
     private static final Pattern RESERVATION_STATUS = Pattern.compile("/" + POSITIVE_ID + "/status");
@@ -68,12 +72,14 @@ public final class PenangDemoServlet extends HttpServlet {
             if ("/api/trips".equals(route)) {
                 return getTrip(path);
             }
-            if ("/api/reservations".equals(route)) {
+            if (RESERVATIONS_ROUTE.equals(route)) {
+                var expense = EXPENSE.matcher(path);
+                if (expense.matches()) {
+                    return reservations.findReservationExpense(reservationKey(expense)).orElse(null);
+                }
                 var refund = REFUND_ESTIMATE.matcher(path);
                 if (refund.matches()) {
-                    var type = ReservationKey.Type.valueOf(refund.group(1));
-                    var key = new ReservationKey(type, Long.parseLong(refund.group(2)));
-                    return reservations.estimateCancellationRefund(key, cancellationFee(request));
+                    return reservations.estimateCancellationRefund(reservationKey(refund), cancellationFee(request));
                 }
                 if (BOOKED_PERIODS.matcher(path).matches()) {
                     return bookedPeriods(request, id(BOOKED_PERIODS.matcher(path)));
@@ -102,6 +108,13 @@ public final class PenangDemoServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
+        var expense = EXPENSE.matcher(path(request));
+        if (RESERVATIONS_ROUTE.equals(request.getServletPath()) && expense.matches()) {
+            handle(response, HttpServletResponse.SC_OK, () -> reservations.recordReservationExpense(reservationKey(expense),
+                JSON.readerFor(ExpenseDetails.class).without(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+                    .readValue(objectBody(request))));
+            return;
+        }
         if (!isBookingRoute(request)) {
             super.doPost(request, response);
             return;
@@ -224,6 +237,10 @@ public final class PenangDemoServlet extends HttpServlet {
         return request.getPathInfo() == null ? "" : request.getPathInfo();
     }
 
+    private static ReservationKey reservationKey(Matcher matcher) {
+        return new ReservationKey(ReservationKey.Type.valueOf(matcher.group(1)), Long.parseLong(matcher.group(2)));
+    }
+
     private static long id(Matcher matcher) {
         if (!matcher.matches()) {
             throw new NoSuchElementException("Route not found.");
@@ -246,7 +263,12 @@ public final class PenangDemoServlet extends HttpServlet {
     private void handle(HttpServletResponse response, int success, Query query) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         try {
-            writeJson(response, success, query.run());
+            Object result = query.run();
+            if (result == null) {
+                response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            } else {
+                writeJson(response, success, result);
+            }
         } catch (NoSuchElementException missing) {
             writeJson(response, HttpServletResponse.SC_NOT_FOUND, Map.of("message", missing.getMessage()));
         } catch (InvalidTripDatesException | InvalidBookingAmountException invalid) {
@@ -257,6 +279,8 @@ public final class PenangDemoServlet extends HttpServlet {
             writeJson(response, HttpServletResponse.SC_BAD_REQUEST, Map.of("message", "Check the reservation fields and dates."));
         } catch (IllegalArgumentException invalid) {
             writeJson(response, HttpServletResponse.SC_BAD_REQUEST, Map.of("message", invalid.getMessage()));
+        } catch (ExpenseServiceUnavailableException unavailable) {
+            writeJson(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, Map.of("message", unavailable.getMessage()));
         } catch (SQLException unavailable) {
             LOG.log(System.Logger.Level.ERROR, "Could not access the OSGi reservations.", unavailable);
             writeJson(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,

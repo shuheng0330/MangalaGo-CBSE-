@@ -1,5 +1,7 @@
 package com.mangalago.osgi.reservation;
 
+import com.mangalago.osgi.expense.IReservationExpense.ExpenseSyncResult;
+
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -22,6 +24,11 @@ public interface IReservationPlanning {
     RefundEstimate estimateCancellationRefund(ReservationKey key, BigDecimal feePercent) throws SQLException;
     List<BookedPeriod> getBookedPeriods(long tripId, LocalDateTime from, LocalDateTime to) throws SQLException;
     List<FlightPackingContext> getFlightPackingContext(long tripId) throws SQLException;
+    ExpenseSyncResult recordReservationExpense(ReservationKey key, ExpenseDetails details) throws SQLException;
+    Optional<ExpenseSyncResult> findReservationExpense(ReservationKey key) throws SQLException;
+
+    record ExpenseDetails(Long payerMemberId, List<Long> splitMemberIds) {
+    }
 
     record BookedPeriod(long flightId, LocalDateTime start, LocalDateTime end) {
     }

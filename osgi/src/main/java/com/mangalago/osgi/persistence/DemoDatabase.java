@@ -3,6 +3,8 @@ package com.mangalago.osgi.persistence;
 import org.osgi.service.component.annotations.Component;
 import org.postgresql.ds.PGSimpleDataSource;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -24,17 +26,56 @@ public final class DemoDatabase {
     }
 
     public <T> List<T> query(String sql, RowMapper<T> mapper, Object... parameters) throws SQLException {
-        try (var connection = dataSource.getConnection();
-             var statement = connection.prepareStatement(sql)) {
-            for (int index = 0; index < parameters.length; index++) {
-                statement.setObject(index + 1, parameters[index]);
-            }
+        try (var connection = dataSource.getConnection()) {
+            return query(connection, sql, mapper, parameters);
+        }
+    }
+
+    private static <T> List<T> query(Connection connection, String sql, RowMapper<T> mapper,
+                                     Object... parameters) throws SQLException {
+        try (var statement = connection.prepareStatement(sql)) {
+            bind(statement, parameters);
             try (var rows = statement.executeQuery()) {
                 List<T> results = new ArrayList<>();
                 while (rows.next()) {
                     results.add(mapper.map(rows));
                 }
                 return results;
+            }
+        }
+    }
+
+    public int update(String sql, Object... parameters) throws SQLException {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(sql)) {
+            bind(statement, parameters);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static void bind(PreparedStatement statement, Object[] parameters) throws SQLException {
+        for (int index = 0; index < parameters.length; index++) {
+            statement.setObject(index + 1, parameters[index]);
+        }
+    }
+
+    public <T> T withLockedRow(String sql, RowMapper<T> operation, Object... parameters) throws SQLException {
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement(sql)) {
+                bind(statement, parameters);
+                try (var row = statement.executeQuery()) {
+                    T result = operation.map(row);
+                    connection.commit();
+                    return result;
+                }
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
             }
         }
     }

@@ -7,8 +7,10 @@ import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.FlightPackingContext;
 import com.mangalago.osgi.reservation.IReservationPlanning.Hotel;
 import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
+import com.mangalago.osgi.reservation.IReservationPlanning.ReservationKey;
 import com.mangalago.osgi.reservation.ReservationStatus;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -17,6 +19,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 final class ReservationJdbcStore {
@@ -82,6 +85,47 @@ final class ReservationJdbcStore {
         parameters.addAll(ids);
         return database.query("select " + columns + " from " + table + " where trip_id = ? and id in ("
             + placeholders + ")", mapper, parameters.toArray());
+    }
+
+    long expenseTripId(ReservationKey key) throws SQLException {
+        return database.queryOne("select trip_id from " + bookingTable(key) + " where id = ?",
+            row -> row.getLong("trip_id"), key.id()).orElseThrow(() -> missingBooking(key));
+    }
+
+    <T> T withLockedExpenseBooking(ReservationKey key, BookingOperation<T> operation) throws SQLException {
+        String priceAndDates = switch (key.type()) {
+            case FLIGHT -> "price, null::date as check_in_date, null::date as check_out_date";
+            case HOTEL -> "price_per_night as price, check_in_date, check_out_date";
+        };
+        String sql = "select trip_id, reservation_status, " + priceAndDates + " from " + bookingTable(key)
+            + " where id = ? for no key update";
+        return database.withLockedRow(sql, row -> {
+            if (!row.next()) {
+                throw missingBooking(key);
+            }
+            return operation.run(new ExpenseBooking(row.getLong("trip_id"),
+                ReservationStatus.valueOf(row.getString("reservation_status")), row.getBigDecimal("price"),
+                row.getObject("check_in_date", LocalDate.class), row.getObject("check_out_date", LocalDate.class)));
+        }, key.id());
+    }
+
+    private static String bookingTable(ReservationKey key) {
+        return switch (key.type()) {
+            case FLIGHT -> "flights";
+            case HOTEL -> "hotels";
+        };
+    }
+
+    private static NoSuchElementException missingBooking(ReservationKey key) {
+        return new NoSuchElementException(key.type() == ReservationKey.Type.FLIGHT ? "Flight not found." : "Hotel not found.");
+    }
+
+    record ExpenseBooking(long tripId, ReservationStatus status, BigDecimal price, LocalDate checkIn, LocalDate checkOut) {
+    }
+
+    @FunctionalInterface
+    interface BookingOperation<T> {
+        T run(ExpenseBooking booking) throws SQLException;
     }
 
     Optional<Flight> flight(long id) throws SQLException {

@@ -213,7 +213,7 @@ const TripDetails = () => {
                   {flight.id !== undefined && (
                     <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
                   )}
-                  {!osgiDemo && flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
+                  {flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
                     <ReservationExpenseForm type="FLIGHT" id={flight.id} />
                   )}
                 </div>
@@ -275,7 +275,7 @@ const TripDetails = () => {
                       id={hotel.id}
                     />
                   )}
-                  {!osgiDemo && hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
+                  {hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
                     <ReservationExpenseForm type="HOTEL" id={hotel.id} />
                   )}
                 </div>
