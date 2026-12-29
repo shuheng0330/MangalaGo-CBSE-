@@ -1,10 +1,13 @@
-package com.mangalago.osgi.reservation;
+package com.mangalago.osgi.reservation.internal;
 
 import com.mangalago.osgi.persistence.DemoDatabase;
+import com.mangalago.osgi.reservation.IReservationPlanning.BookedPeriod;
 import com.mangalago.osgi.reservation.IReservationPlanning.Flight;
 import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
+import com.mangalago.osgi.reservation.IReservationPlanning.FlightPackingContext;
 import com.mangalago.osgi.reservation.IReservationPlanning.Hotel;
 import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
+import com.mangalago.osgi.reservation.ReservationStatus;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -33,6 +36,29 @@ final class ReservationJdbcStore {
     List<Flight> flights(long tripId) throws SQLException {
         return database.query("select " + FLIGHT_COLUMNS + " from flights where trip_id = ? order by departure_time, id",
             ReservationJdbcStore::flight, tripId);
+    }
+
+    List<BookedPeriod> bookedPeriods(long tripId, LocalDateTime from, LocalDateTime to) throws SQLException {
+        return database.query("""
+            select id, departure_time, arrival_time
+            from flights
+            where trip_id = ? and reservation_status = 'CONFIRMED'
+                and departure_time < ? and arrival_time > ? and departure_time < arrival_time
+            order by departure_time, id
+            """, row -> new BookedPeriod(row.getLong("id"),
+                row.getObject("departure_time", LocalDateTime.class), row.getObject("arrival_time", LocalDateTime.class)),
+            tripId, to, from);
+    }
+
+    List<FlightPackingContext> flightPackingContext(long tripId) throws SQLException {
+        return database.query("""
+            select id, flight_number, departure_time, cabin_allowance_kg
+            from flights
+            where trip_id = ? and reservation_status = 'CONFIRMED'
+            order by departure_time, id
+            """, row -> new FlightPackingContext(row.getLong("id"), row.getString("flight_number"),
+                row.getObject("departure_time", LocalDateTime.class), row.getBigDecimal("cabin_allowance_kg")),
+            tripId);
     }
 
     List<Hotel> hotels(long tripId) throws SQLException {

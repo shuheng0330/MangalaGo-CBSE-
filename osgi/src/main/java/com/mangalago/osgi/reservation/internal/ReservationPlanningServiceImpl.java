@@ -1,7 +1,9 @@
-package com.mangalago.osgi.reservation;
+package com.mangalago.osgi.reservation.internal;
 
 import com.mangalago.osgi.demo.PenangTripStore;
 import com.mangalago.osgi.persistence.DemoDatabase;
+import com.mangalago.osgi.reservation.IReservationPlanning;
+import com.mangalago.osgi.reservation.ReservationStatus;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -159,6 +161,19 @@ public final class ReservationPlanningServiceImpl implements IReservationPlannin
         BigDecimal total = bookingAmount.setScale(2, RoundingMode.HALF_UP);
         BigDecimal fee = total.multiply(feePercent.movePointLeft(2)).setScale(2, RoundingMode.HALF_UP);
         return new RefundEstimate(total, fee, total.subtract(fee));
+    }
+
+    @Override
+    public List<BookedPeriod> getBookedPeriods(long tripId, LocalDateTime from, LocalDateTime to) throws SQLException {
+        if (from == null || to == null || !from.isBefore(to)) {
+            throw new IllegalArgumentException("The end of the window must be after its start.");
+        }
+        return store.bookedPeriods(tripId, from, to);
+    }
+
+    @Override
+    public List<FlightPackingContext> getFlightPackingContext(long tripId) throws SQLException {
+        return store.flightPackingContext(tripId);
     }
 
     private BigDecimal hotelBookingAmount(Hotel hotel) {

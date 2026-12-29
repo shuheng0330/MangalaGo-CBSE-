@@ -10,9 +10,9 @@ import com.mangalago.osgi.reservation.IReservationPlanning;
 import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.ReservationKey;
-import com.mangalago.osgi.reservation.ReservationPlanningServiceImpl.InvalidBookingAmountException;
-import com.mangalago.osgi.reservation.ReservationPlanningServiceImpl.InvalidTripDatesException;
 import com.mangalago.osgi.reservation.ReservationStatus;
+import com.mangalago.osgi.reservation.internal.ReservationPlanningServiceImpl.InvalidBookingAmountException;
+import com.mangalago.osgi.reservation.internal.ReservationPlanningServiceImpl.InvalidTripDatesException;
 import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
@@ -24,8 +24,11 @@ import org.osgi.service.component.annotations.Reference;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.regex.Matcher;
@@ -45,6 +48,8 @@ public final class PenangDemoServlet extends HttpServlet {
     private static final Pattern TRIP = Pattern.compile("/trip/" + POSITIVE_ID);
     private static final Pattern COVERAGE = Pattern.compile("/trip/" + POSITIVE_ID + "/coverage");
     private static final Pattern COMPARISON = Pattern.compile("/trip/" + POSITIVE_ID + "/compare");
+    private static final Pattern BOOKED_PERIODS = Pattern.compile("/trip/" + POSITIVE_ID + "/booked-periods");
+    private static final Pattern FLIGHT_PACKING_CONTEXT = Pattern.compile("/trip/" + POSITIVE_ID + "/flight-packing-context");
     private static final Pattern REFUND_ESTIMATE = Pattern.compile("/([^/]+)/" + POSITIVE_ID + "/refund-estimate");
     private static final Pattern STATUS = Pattern.compile("/status/(PLANNING|CONFIRMED|COMPLETED|CANCELLED)");
     private static final Pattern RESERVATION_STATUS = Pattern.compile("/" + POSITIVE_ID + "/status");
@@ -69,6 +74,12 @@ public final class PenangDemoServlet extends HttpServlet {
                     var type = ReservationKey.Type.valueOf(refund.group(1));
                     var key = new ReservationKey(type, Long.parseLong(refund.group(2)));
                     return reservations.estimateCancellationRefund(key, cancellationFee(request));
+                }
+                if (BOOKED_PERIODS.matcher(path).matches()) {
+                    return bookedPeriods(request, id(BOOKED_PERIODS.matcher(path)));
+                }
+                if (FLIGHT_PACKING_CONTEXT.matcher(path).matches()) {
+                    return flightPackingContext(id(FLIGHT_PACKING_CONTEXT.matcher(path)));
                 }
                 return compare(request, id(COMPARISON.matcher(path)));
             }
@@ -144,6 +155,41 @@ public final class PenangDemoServlet extends HttpServlet {
             .map(value -> new ReservationKey(kind, Long.parseLong(value.trim())))
             .toList();
         return reservations.compareReservations(tripId, options);
+    }
+
+    private List<BookedPeriodResponse> bookedPeriods(HttpServletRequest request, long tripId) throws SQLException {
+        String from = request.getParameter("from");
+        String to = request.getParameter("to");
+        if (from == null || to == null) {
+            throw new IllegalArgumentException("Enter the start and end of the booking window.");
+        }
+        LocalDateTime start;
+        LocalDateTime end;
+        try {
+            start = LocalDateTime.parse(from);
+            end = LocalDateTime.parse(to);
+        } catch (DateTimeParseException invalid) {
+            throw new IllegalArgumentException("Enter the booking window as local dates and times.");
+        }
+        return reservations.getBookedPeriods(tripId, start, end).stream()
+            .map(period -> new BookedPeriodResponse(period.flightId(),
+                period.start().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                period.end().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)))
+            .toList();
+    }
+
+    private List<FlightPackingResponse> flightPackingContext(long tripId) throws SQLException {
+        return reservations.getFlightPackingContext(tripId).stream()
+            .map(flight -> new FlightPackingResponse(flight.flightId(), flight.flightNumber(),
+                flight.departureTime().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME), flight.cabinAllowanceKg()))
+            .toList();
+    }
+
+    private record BookedPeriodResponse(long flightId, String start, String end) {
+    }
+
+    private record FlightPackingResponse(long flightId, String flightNumber, String departureTime,
+                                         BigDecimal cabinAllowanceKg) {
     }
 
     private static BigDecimal cancellationFee(HttpServletRequest request) {

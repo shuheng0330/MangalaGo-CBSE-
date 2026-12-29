@@ -2,6 +2,7 @@ package com.mangalago.osgi.reservation;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,15 @@ public interface IReservationPlanning {
     CoverageResult checkAccommodationCoverage(long tripId) throws SQLException;
     ComparisonResult compareReservations(long tripId, List<ReservationKey> options) throws SQLException;
     RefundEstimate estimateCancellationRefund(ReservationKey key, BigDecimal feePercent) throws SQLException;
+    List<BookedPeriod> getBookedPeriods(long tripId, LocalDateTime from, LocalDateTime to) throws SQLException;
+    List<FlightPackingContext> getFlightPackingContext(long tripId) throws SQLException;
+
+    record BookedPeriod(long flightId, LocalDateTime start, LocalDateTime end) {
+    }
+
+    record FlightPackingContext(long flightId, String flightNumber, LocalDateTime departureTime,
+                                BigDecimal cabinAllowanceKg) {
+    }
 
     record RefundEstimate(BigDecimal bookingAmount, BigDecimal feeAmount, BigDecimal refundAmount) {
     }
