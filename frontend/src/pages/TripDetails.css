@@ -259,3 +259,57 @@
     overflow-x: auto;
   }
 }
+
+.reservation-heading,
+.reservation-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.reservation-heading {
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.reservation-actions {
+  margin-top: 0.75rem;
+}
+
+.reservation-form {
+  border: 2px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.reservation-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+
+.reservation-fields input {
+  min-width: 0;
+  width: 100%;
+}
+
+.item-card .status-badge {
+  margin-top: 0;
+  padding: 0.25rem 0.75rem;
+}
+
+.status-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.reservation-error,
+.item-card .reservation-error {
+  color: #991b1b;
+}

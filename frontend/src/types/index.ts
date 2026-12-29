@@ -13,8 +13,12 @@ export interface Trip {
   packingList?: PackingList;
 }
 
+export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
+
 export interface Flight {
   id?: number;
+  reservationStatus?: ReservationStatus;
+  cabinAllowanceKg?: number | null;
   airline: string;
   flightNumber: string;
   departureAirport: string;
@@ -29,6 +33,7 @@ export interface Flight {
 
 export interface Hotel {
   id?: number;
+  reservationStatus?: ReservationStatus;
   name: string;
   address: string;
   city?: string;

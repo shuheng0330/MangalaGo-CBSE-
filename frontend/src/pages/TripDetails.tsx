@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI } from '../services/api';
 import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
+import ReservationActions from '../components/ReservationActions';
+import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
 
 const TripDetails = () => {
@@ -10,12 +12,16 @@ const TripDetails = () => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [flights, setFlights] = useState<Flight[]>([]);
   const [hotels, setHotels] = useState<Hotel[]>([]);
+  const [editingFlight, setEditingFlight] = useState<Flight | 'new' | null>(null);
+  const [editingHotel, setEditingHotel] = useState<Hotel | 'new' | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [budget, setBudget] = useState<Budget | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'overview' | 'flights' | 'hotels' | 'activities' | 'budget'>('overview');
 
   useEffect(() => {
+    setEditingFlight(null);
+    setEditingHotel(null);
     if (id) {
       fetchTripDetails();
     }
@@ -152,7 +158,26 @@ const TripDetails = () => {
 
         {activeTab === 'flights' && (
           <div className="flights">
-            <h2>Flights</h2>
+            <div className="reservation-heading">
+              <h2>Flights</h2>
+              <button type="button" className="btn btn-primary" onClick={() => setEditingFlight('new')}>Add Flight</button>
+            </div>
+            {editingFlight && (
+              <FlightForm
+                key={editingFlight === 'new' ? 'new' : editingFlight.id}
+                flight={editingFlight === 'new' ? undefined : editingFlight}
+                onClose={() => setEditingFlight(null)}
+                onSave={async details => {
+                  const saved = details.id === undefined
+                    ? await flightAPI.create(Number(id), details)
+                    : await flightAPI.update(details.id, details);
+                  setFlights(records => details.id === undefined
+                    ? [...records, saved.data]
+                    : records.map(record => record.id === saved.data.id ? saved.data : record));
+                  setEditingFlight(null);
+                }}
+              />
+            )}
             {flights.length === 0 ? (
               <p className="empty-message">No flights added yet.</p>
             ) : (
@@ -164,7 +189,18 @@ const TripDetails = () => {
                     <p><strong>Departure:</strong> {new Date(flight.departureTime).toLocaleString()}</p>
                     <p><strong>Arrival:</strong> {new Date(flight.arrivalTime).toLocaleString()}</p>
                     {flight.confirmationNumber && <p><strong>Confirmation:</strong> {flight.confirmationNumber}</p>}
-                    {flight.price && <p><strong>Price:</strong> ${flight.price}</p>}
+                    {flight.price != null && <p><strong>Price:</strong> ${flight.price}</p>}
+                    <p><strong>Cabin allowance per traveler:</strong> {flight.cabinAllowanceKg == null ? 'Unknown' : flight.cabinAllowanceKg + ' kg'}</p>
+                    {flight.id !== undefined && (
+                      <ReservationActions
+                        status={flight.reservationStatus ?? 'PENDING'}
+                        onEdit={() => setEditingFlight(flight)}
+                        onStatusChange={async status => {
+                          const saved = await flightAPI.updateStatus(Number(flight.id), status);
+                          setFlights(records => records.map(record => record.id === saved.data.id ? saved.data : record));
+                        }}
+                      />
+                    )}
                   </div>
                 ))}
               </div>
@@ -174,7 +210,26 @@ const TripDetails = () => {
 
         {activeTab === 'hotels' && (
           <div className="hotels">
-            <h2>Hotels</h2>
+            <div className="reservation-heading">
+              <h2>Hotels</h2>
+              <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>
+            </div>
+            {editingHotel && (
+              <HotelForm
+                key={editingHotel === 'new' ? 'new' : editingHotel.id}
+                hotel={editingHotel === 'new' ? undefined : editingHotel}
+                onClose={() => setEditingHotel(null)}
+                onSave={async details => {
+                  const saved = details.id === undefined
+                    ? await hotelAPI.create(Number(id), details)
+                    : await hotelAPI.update(details.id, details);
+                  setHotels(records => details.id === undefined
+                    ? [...records, saved.data]
+                    : records.map(record => record.id === saved.data.id ? saved.data : record));
+                  setEditingHotel(null);
+                }}
+              />
+            )}
             {hotels.length === 0 ? (
               <p className="empty-message">No hotels added yet.</p>
             ) : (
@@ -187,7 +242,17 @@ const TripDetails = () => {
                     <p><strong>Check-in:</strong> {new Date(hotel.checkInDate).toLocaleDateString()}</p>
                     <p><strong>Check-out:</strong> {new Date(hotel.checkOutDate).toLocaleDateString()}</p>
                     {hotel.confirmationNumber && <p><strong>Confirmation:</strong> {hotel.confirmationNumber}</p>}
-                    {hotel.pricePerNight && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
+                    {hotel.pricePerNight != null && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
+                    {hotel.id !== undefined && (
+                      <ReservationActions
+                        status={hotel.reservationStatus ?? 'PENDING'}
+                        onEdit={() => setEditingHotel(hotel)}
+                        onStatusChange={async status => {
+                          const saved = await hotelAPI.updateStatus(Number(hotel.id), status);
+                          setHotels(records => records.map(record => record.id === saved.data.id ? saved.data : record));
+                        }}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

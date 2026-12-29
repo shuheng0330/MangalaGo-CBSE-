@@ -1,12 +1,15 @@
 package com.mangalago.service;
 
 import com.mangalago.model.Flight;
+import com.mangalago.model.ReservationStatus;
 import com.mangalago.model.Trip;
 import com.mangalago.repository.FlightRepository;
 import com.mangalago.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @Service
@@ -34,13 +37,16 @@ public class FlightService {
         Trip trip = tripRepository.findById(tripId)
             .orElseThrow(() -> new RuntimeException("Trip not found with id: " + tripId));
         
+        flight.setId(null);
         flight.setTrip(trip);
+        flight.setReservationStatus(ReservationStatus.PENDING);
         return flightRepository.save(flight);
     }
     
     @Transactional
     public Flight updateFlight(Long id, Flight flightDetails) {
-        Flight flight = getFlightById(id);
+        Flight flight = flightRepository.findForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight not found."));
         
         flight.setAirline(flightDetails.getAirline());
         flight.setFlightNumber(flightDetails.getFlightNumber());
@@ -50,6 +56,9 @@ public class FlightService {
         flight.setArrivalTime(flightDetails.getArrivalTime());
         flight.setConfirmationNumber(flightDetails.getConfirmationNumber());
         flight.setPrice(flightDetails.getPrice());
+        if (flightDetails.isCabinAllowanceProvided()) {
+            flight.setCabinAllowanceKg(flightDetails.getCabinAllowanceKg());
+        }
         flight.setSeatNumber(flightDetails.getSeatNumber());
         flight.setNotes(flightDetails.getNotes());
         

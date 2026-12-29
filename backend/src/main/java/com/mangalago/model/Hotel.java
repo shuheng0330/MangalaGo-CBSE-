@@ -5,6 +5,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDate;
 
 @Entity
@@ -23,6 +25,12 @@ public class Hotel {
     @JsonIgnore
     private Trip trip;
     
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reservation_status", nullable = false)
+    @ColumnDefault("'PENDING'")
+    private ReservationStatus reservationStatus = ReservationStatus.PENDING;
+
     @Column(nullable = false)
     private String name;
     
