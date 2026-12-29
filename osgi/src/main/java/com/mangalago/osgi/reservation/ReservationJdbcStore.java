@@ -1,0 +1,133 @@
+package com.mangalago.osgi.reservation;
+
+import com.mangalago.osgi.persistence.DemoDatabase;
+import com.mangalago.osgi.reservation.IReservationPlanning.Flight;
+import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
+import com.mangalago.osgi.reservation.IReservationPlanning.Hotel;
+import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
+
+final class ReservationJdbcStore {
+    private static final String FLIGHT_COLUMNS = """
+        id, airline, flight_number, departure_airport, arrival_airport, departure_time, arrival_time,
+        price, cabin_allowance_kg, reservation_status
+        """;
+    private static final String HOTEL_COLUMNS = """
+        id, name, address, city, check_in_date, check_out_date, price_per_night, reservation_status
+        """;
+    private final DemoDatabase database;
+
+    ReservationJdbcStore(DemoDatabase database) {
+        this.database = database;
+    }
+
+    List<Flight> flights(long tripId) throws SQLException {
+        return database.query("select " + FLIGHT_COLUMNS + " from flights where trip_id = ? order by departure_time, id",
+            ReservationJdbcStore::flight, tripId);
+    }
+
+    List<Hotel> hotels(long tripId) throws SQLException {
+        return database.query("select " + HOTEL_COLUMNS + " from hotels where trip_id = ? order by check_in_date, id",
+            ReservationJdbcStore::hotel, tripId);
+    }
+
+    Optional<Flight> flight(long id) throws SQLException {
+        return database.queryOne("select " + FLIGHT_COLUMNS + " from flights where id = ?",
+            ReservationJdbcStore::flight, id);
+    }
+
+    Optional<Hotel> hotel(long id) throws SQLException {
+        return database.queryOne("select " + HOTEL_COLUMNS + " from hotels where id = ?",
+            ReservationJdbcStore::hotel, id);
+    }
+
+    Flight insertFlight(long tripId, FlightDetails details) throws SQLException {
+        return database.queryOne("""
+            insert into flights (trip_id, airline, flight_number, departure_airport, arrival_airport,
+                departure_time, arrival_time, price, cabin_allowance_kg, reservation_status)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+            returning
+            """ + FLIGHT_COLUMNS, ReservationJdbcStore::flight, tripId, details.airline(), details.flightNumber(),
+            details.departureAirport(), details.arrivalAirport(), LocalDateTime.parse(details.departureTime()),
+            LocalDateTime.parse(details.arrivalTime()), details.price(), details.cabinAllowanceKg()).orElseThrow();
+    }
+
+    Hotel insertHotel(long tripId, HotelDetails details) throws SQLException {
+        return database.queryOne("""
+            insert into hotels (trip_id, name, address, city, check_in_date, check_out_date, price_per_night,
+                reservation_status)
+            values (?, ?, ?, ?, ?, ?, ?, 'PENDING')
+            returning
+            """ + HOTEL_COLUMNS, ReservationJdbcStore::hotel, tripId, details.name(), details.address(),
+            city(details), LocalDate.parse(details.checkInDate()), LocalDate.parse(details.checkOutDate()),
+            details.pricePerNight()).orElseThrow();
+    }
+
+    Optional<Flight> updateFlight(long id, FlightDetails details, boolean allowanceProvided) throws SQLException {
+        return database.queryOne("""
+            update flights set airline = ?, flight_number = ?, departure_airport = ?, arrival_airport = ?,
+                departure_time = ?, arrival_time = ?, price = ?,
+                cabin_allowance_kg = case when ? then ? else cabin_allowance_kg end
+            where id = ? returning
+            """ + FLIGHT_COLUMNS, ReservationJdbcStore::flight, details.airline(), details.flightNumber(),
+            details.departureAirport(), details.arrivalAirport(), LocalDateTime.parse(details.departureTime()),
+            LocalDateTime.parse(details.arrivalTime()), details.price(), allowanceProvided, details.cabinAllowanceKg(), id);
+    }
+
+    Optional<Hotel> updateHotel(long id, HotelDetails details) throws SQLException {
+        return database.queryOne("""
+            update hotels set name = ?, address = ?, city = ?, check_in_date = ?, check_out_date = ?,
+                price_per_night = ?
+            where id = ? returning
+            """ + HOTEL_COLUMNS, ReservationJdbcStore::hotel, details.name(), details.address(), city(details),
+            LocalDate.parse(details.checkInDate()), LocalDate.parse(details.checkOutDate()), details.pricePerNight(), id);
+    }
+
+    Optional<Flight> updateFlightStatus(long id, ReservationStatus status) throws SQLException {
+        return changeStatus("flights", FLIGHT_COLUMNS, ReservationJdbcStore::flight, id, status);
+    }
+
+    Optional<Hotel> updateHotelStatus(long id, ReservationStatus status) throws SQLException {
+        return changeStatus("hotels", HOTEL_COLUMNS, ReservationJdbcStore::hotel, id, status);
+    }
+
+    private <T> Optional<T> changeStatus(String table, String columns, DemoDatabase.RowMapper<T> mapper,
+                                         long id, ReservationStatus status) throws SQLException {
+        String sql = "update " + table + """
+             set reservation_status = ?
+            where id = ? and (reservation_status = ?
+                or (reservation_status = 'PENDING' and ? in ('CONFIRMED', 'CANCELLED'))
+                or (reservation_status = 'CONFIRMED' and ? = 'CANCELLED'))
+            returning
+            """ + columns;
+        String next = status.name();
+        return database.queryOne(sql, mapper, next, id, next, next, next);
+    }
+
+    private static String city(HotelDetails details) {
+        return details.city() == null ? "" : details.city();
+    }
+
+    private static Flight flight(ResultSet row) throws SQLException {
+        return new Flight(row.getLong("id"), row.getString("airline"), row.getString("flight_number"),
+            row.getString("departure_airport"), row.getString("arrival_airport"),
+            row.getObject("departure_time", LocalDateTime.class).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+            row.getObject("arrival_time", LocalDateTime.class).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+            row.getBigDecimal("price"), row.getBigDecimal("cabin_allowance_kg"),
+            ReservationStatus.valueOf(row.getString("reservation_status")));
+    }
+
+    private static Hotel hotel(ResultSet row) throws SQLException {
+        return new Hotel(row.getLong("id"), row.getString("name"), row.getString("address"), row.getString("city"),
+            row.getObject("check_in_date", LocalDate.class).toString(),
+            row.getObject("check_out_date", LocalDate.class).toString(), row.getBigDecimal("price_per_night"),
+            ReservationStatus.valueOf(row.getString("reservation_status")));
+    }
+}

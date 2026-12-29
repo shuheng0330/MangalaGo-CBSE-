@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Navigate, Routes, Route } from 'react-router-dom';
-import { osgiReadOnly } from './services/api';
+import { osgiDemo } from './services/api';
 import Navigation from './components/Navigation';
 import Home from './pages/Home';
 import Trips from './pages/Trips';
@@ -16,7 +16,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/trips" element={<Trips />} />
-            <Route path="/create-trip" element={osgiReadOnly ? <Navigate to="/trips" replace /> : <CreateTrip />} />
+            <Route path="/create-trip" element={osgiDemo ? <Navigate to="/trips" replace /> : <CreateTrip />} />
             <Route path="/trips/:id" element={<TripDetails />} />
           </Routes>
         </main>

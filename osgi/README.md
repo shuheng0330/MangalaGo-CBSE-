@@ -22,7 +22,7 @@ Use Java 17 or newer, Maven, Docker Compose, and the Node.js version required by
 
 3. Open [My Trips](http://127.0.0.1:5174/trips), choose **Penang trip**, and open **Flights** and **Hotels**.
 
-The OSGi UI runs in read-only mode for this checkpoint. Vite sends `/api` requests to Felix at `127.0.0.1:8081`. The normal `npm.cmd run dev` command still selects Spring Boot.
+In OSGi mode, the Penang trip is a sample fixture. Use the existing flight and hotel forms to add and edit bookings, set cabin allowance, and change reservation status. These changes are saved to the OSGi demo database. Vite sends `/api` requests to Felix at `127.0.0.1:8081`. The normal `npm.cmd run dev` command still selects Spring Boot.
 
 ## Verify the runtime
 

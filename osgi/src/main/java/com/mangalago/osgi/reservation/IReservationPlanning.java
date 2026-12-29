@@ -1,0 +1,36 @@
+package com.mangalago.osgi.reservation;
+
+import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Optional;
+
+public interface IReservationPlanning {
+    List<Flight> flights(long tripId) throws SQLException;
+    List<Hotel> hotels(long tripId) throws SQLException;
+    Optional<Flight> flight(long id) throws SQLException;
+    Optional<Hotel> hotel(long id) throws SQLException;
+    Flight createFlight(long tripId, FlightDetails details) throws SQLException;
+    Hotel createHotel(long tripId, HotelDetails details) throws SQLException;
+    Flight updateFlight(long id, FlightDetails details, boolean allowanceProvided) throws SQLException;
+    Hotel updateHotel(long id, HotelDetails details) throws SQLException;
+    Flight updateFlightStatus(long id, ReservationStatus status) throws SQLException;
+    Hotel updateHotelStatus(long id, ReservationStatus status) throws SQLException;
+
+    record FlightDetails(String airline, String flightNumber, String departureAirport, String arrivalAirport,
+                         String departureTime, String arrivalTime, BigDecimal price, BigDecimal cabinAllowanceKg) {
+    }
+
+    record HotelDetails(String name, String address, String city, String checkInDate, String checkOutDate,
+                        BigDecimal pricePerNight) {
+    }
+
+    record Flight(long id, String airline, String flightNumber, String departureAirport, String arrivalAirport,
+                  String departureTime, String arrivalTime, BigDecimal price, BigDecimal cabinAllowanceKg,
+                  ReservationStatus reservationStatus) {
+    }
+
+    record Hotel(long id, String name, String address, String city, String checkInDate, String checkOutDate,
+                 BigDecimal pricePerNight, ReservationStatus reservationStatus) {
+    }
+}

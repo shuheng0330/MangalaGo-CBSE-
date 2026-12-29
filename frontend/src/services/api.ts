@@ -4,8 +4,8 @@ import type {
   Activity, Budget, PackingList, PackingItem,
 } from '../types';
 
-export const osgiReadOnly = import.meta.env.MODE === 'osgi';
-const API_BASE_URL = osgiReadOnly ? '/api' : 'http://localhost:8080/api';
+export const osgiDemo = import.meta.env.MODE === 'osgi';
+const API_BASE_URL = osgiDemo ? '/api' : 'http://localhost:8080/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

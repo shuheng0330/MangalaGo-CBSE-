@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI, osgiReadOnly } from '../services/api';
+import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI, osgiDemo } from '../services/api';
 import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
 import AccommodationCoverage from '../components/AccommodationCoverage';
 import ReservationActions from '../components/ReservationActions';
@@ -39,9 +39,9 @@ const TripDetails = () => {
       
       const [tripRes, flightsRes, hotelsRes, activitiesRes] = await Promise.all([
         tripAPI.getById(tripId),
-        osgiReadOnly ? flightAPI.getByTripId(tripId) : flightAPI.getByTripId(tripId).catch(() => ({ data: [] })),
-        osgiReadOnly ? hotelAPI.getByTripId(tripId) : hotelAPI.getByTripId(tripId).catch(() => ({ data: [] })),
-        osgiReadOnly ? { data: [] } : activityAPI.getByTripId(tripId).catch(() => ({ data: [] })),
+        osgiDemo ? flightAPI.getByTripId(tripId) : flightAPI.getByTripId(tripId).catch(() => ({ data: [] })),
+        osgiDemo ? hotelAPI.getByTripId(tripId) : hotelAPI.getByTripId(tripId).catch(() => ({ data: [] })),
+        osgiDemo ? { data: [] } : activityAPI.getByTripId(tripId).catch(() => ({ data: [] })),
       ]);
       
       setTrip(tripRes.data);
@@ -50,7 +50,7 @@ const TripDetails = () => {
       setActivities(activitiesRes.data);
       
       try {
-        setBudget(osgiReadOnly ? null : (await budgetAPI.getByTripId(tripId)).data);
+        setBudget(osgiDemo ? null : (await budgetAPI.getByTripId(tripId)).data);
       } catch {
         setBudget(null);
       }
@@ -76,7 +76,7 @@ const TripDetails = () => {
       <div className="trip-header">
         <button onClick={() => navigate('/trips')} className="back-btn">← Back to Trips</button>
         <h1>{trip.name}</h1>
-        {osgiReadOnly && <p>OSGi demo · Read-only</p>}
+        {osgiDemo && <p>OSGi demo</p>}
         <p className="destination">📍 {trip.destination}</p>
         <p className="dates">
           📅 {new Date(trip.startDate).toLocaleDateString()} - {new Date(trip.endDate).toLocaleDateString()}
@@ -103,7 +103,7 @@ const TripDetails = () => {
         >
           Hotels ({hotels.length})
         </button>
-        {!osgiReadOnly && (
+        {!osgiDemo && (
           <button
             className={activeTab === 'activities' ? 'tab active' : 'tab'}
             onClick={() => setActiveTab('activities')}
@@ -111,7 +111,7 @@ const TripDetails = () => {
             Activities ({activities.length})
           </button>
         )}
-        {!osgiReadOnly && (
+        {!osgiDemo && (
           <button
             className={activeTab === 'budget' ? 'tab active' : 'tab'}
             onClick={() => setActiveTab('budget')}
@@ -168,9 +168,9 @@ const TripDetails = () => {
           <div className="flights">
             <div className="reservation-heading">
               <h2>Flights</h2>
-              {!osgiReadOnly && <button type="button" className="btn btn-primary" onClick={() => setEditingFlight('new')}>Add Flight</button>}
+              <button type="button" className="btn btn-primary" onClick={() => setEditingFlight('new')}>Add Flight</button>
             </div>
-            {!osgiReadOnly && <ReservationComparison key={id} tripId={Number(id)} type="FLIGHT" reservations={flights} />}
+            {!osgiDemo && <ReservationComparison key={id} tripId={Number(id)} type="FLIGHT" reservations={flights} />}
             {editingFlight && (
               <FlightForm
                 key={editingFlight === 'new' ? 'new' : editingFlight.id}
@@ -200,8 +200,7 @@ const TripDetails = () => {
                     {flight.confirmationNumber && <p><strong>Confirmation:</strong> {flight.confirmationNumber}</p>}
                     {flight.price != null && <p><strong>Price:</strong> ${flight.price}</p>}
                     <p><strong>Cabin allowance per traveler:</strong> {flight.cabinAllowanceKg == null ? 'Unknown' : flight.cabinAllowanceKg + ' kg'}</p>
-                    {osgiReadOnly && <p><strong>Reservation status:</strong> {flight.reservationStatus}</p>}
-                    {!osgiReadOnly && flight.id !== undefined && (
+                    {flight.id !== undefined && (
                       <ReservationActions
                         status={flight.reservationStatus ?? 'PENDING'}
                         onEdit={() => setEditingFlight(flight)}
@@ -211,10 +210,10 @@ const TripDetails = () => {
                         }}
                       />
                     )}
-                    {!osgiReadOnly && flight.id !== undefined && (
+                    {!osgiDemo && flight.id !== undefined && (
                       <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
                     )}
-                    {!osgiReadOnly && flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
+                    {!osgiDemo && flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
                       <ReservationExpenseForm type="FLIGHT" id={flight.id} />
                     )}
                   </div>
@@ -228,10 +227,10 @@ const TripDetails = () => {
           <div className="hotels">
             <div className="reservation-heading">
               <h2>Hotels</h2>
-              {!osgiReadOnly && <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>}
+              <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>
             </div>
-            {!osgiReadOnly && <AccommodationCoverage key={id} tripId={Number(id)} hotels={hotels} />}
-            {!osgiReadOnly && <ReservationComparison key={id} tripId={Number(id)} type="HOTEL" reservations={hotels} />}
+            {!osgiDemo && <AccommodationCoverage key={id} tripId={Number(id)} hotels={hotels} />}
+            {!osgiDemo && <ReservationComparison key={id} tripId={Number(id)} type="HOTEL" reservations={hotels} />}
             {editingHotel && (
               <HotelForm
                 key={editingHotel === 'new' ? 'new' : editingHotel.id}
@@ -261,8 +260,7 @@ const TripDetails = () => {
                     <p><strong>Check-out:</strong> {new Date(hotel.checkOutDate).toLocaleDateString()}</p>
                     {hotel.confirmationNumber && <p><strong>Confirmation:</strong> {hotel.confirmationNumber}</p>}
                     {hotel.pricePerNight != null && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
-                    {osgiReadOnly && <p><strong>Reservation status:</strong> {hotel.reservationStatus}</p>}
-                    {!osgiReadOnly && hotel.id !== undefined && (
+                    {hotel.id !== undefined && (
                       <ReservationActions
                         status={hotel.reservationStatus ?? 'PENDING'}
                         onEdit={() => setEditingHotel(hotel)}
@@ -272,14 +270,14 @@ const TripDetails = () => {
                         }}
                       />
                     )}
-                    {!osgiReadOnly && hotel.id !== undefined && (
+                    {!osgiDemo && hotel.id !== undefined && (
                       <ReservationRefundEstimate
                         key={[hotel.pricePerNight, hotel.checkInDate, hotel.checkOutDate].join('/')}
                         type="HOTEL"
                         id={hotel.id}
                       />
                     )}
-                    {!osgiReadOnly && hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
+                    {!osgiDemo && hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
                       <ReservationExpenseForm type="HOTEL" id={hotel.id} />
                     )}
                   </div>

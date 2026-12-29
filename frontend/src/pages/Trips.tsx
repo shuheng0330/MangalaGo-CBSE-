@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { osgiReadOnly, tripAPI } from '../services/api';
+import { osgiDemo, tripAPI } from '../services/api';
 import type { Trip } from '../types';
 import './Trips.css';
 
@@ -53,10 +53,10 @@ const Trips = () => {
     <div className="trips-page">
       <div className="page-header">
         <h1>My Trips</h1>
-        {!osgiReadOnly && <Link to="/create-trip" className="btn btn-primary">+ New Trip</Link>}
+        {!osgiDemo && <Link to="/create-trip" className="btn btn-primary">+ New Trip</Link>}
       </div>
 
-      {osgiReadOnly && <p>OSGi demo · Read-only</p>}
+      {osgiDemo && <p>OSGi demo · Sample trip</p>}
 
       <div className="filter-bar">
         <button 
@@ -90,7 +90,7 @@ const Trips = () => {
       ) : trips.length === 0 ? (
         <div className="no-trips">
           <p>No trips found.</p>
-          {!osgiReadOnly && <Link to="/create-trip" className="btn btn-primary">Create Your First Trip</Link>}
+          {!osgiDemo && <Link to="/create-trip" className="btn btn-primary">Create Your First Trip</Link>}
         </div>
       ) : (
         <div className="trips-grid">
@@ -109,7 +109,7 @@ const Trips = () => {
               </div>
               <div className="trip-actions">
                 <Link to={`/trips/${trip.id}`} className="btn btn-sm btn-view">View Details</Link>
-                {!osgiReadOnly && <button onClick={() => trip.id && deleteTrip(trip.id)} className="btn btn-sm btn-delete">Delete</button>}
+                {!osgiDemo && <button onClick={() => trip.id && deleteTrip(trip.id)} className="btn btn-sm btn-delete">Delete</button>}
               </div>
             </div>
           ))}

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { osgiReadOnly } from '../services/api';
+import { osgiDemo } from '../services/api';
 import './Home.css';
 
 const Home = () => {
@@ -14,7 +14,7 @@ const Home = () => {
             With AI-powered suggestions to make your trip planning easier.
           </p>
           <div className="hero-actions">
-            {!osgiReadOnly && <Link to="/create-trip" className="btn btn-primary">Plan Your Trip</Link>}
+            {!osgiDemo && <Link to="/create-trip" className="btn btn-primary">Plan Your Trip</Link>}
             <Link to="/trips" className="btn btn-secondary">View My Trips</Link>
           </div>
         </div>

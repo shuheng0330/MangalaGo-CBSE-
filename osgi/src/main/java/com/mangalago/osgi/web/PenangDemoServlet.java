@@ -1,8 +1,17 @@
 package com.mangalago.osgi.web;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mangalago.osgi.demo.PenangTripStore;
+import com.mangalago.osgi.reservation.IReservationPlanning;
+import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
+import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
+import com.mangalago.osgi.reservation.ReservationStatus;
 import jakarta.servlet.Servlet;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -11,71 +20,162 @@ import org.osgi.service.component.annotations.Reference;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component(service = Servlet.class, property = {
     "osgi.http.whiteboard.servlet.pattern=/api/trips/*",
-    "osgi.http.whiteboard.servlet.pattern=/api/flights/trip/*",
-    "osgi.http.whiteboard.servlet.pattern=/api/hotels/trip/*"
+    "osgi.http.whiteboard.servlet.pattern=/api/flights/*",
+    "osgi.http.whiteboard.servlet.pattern=/api/hotels/*"
 })
 public final class PenangDemoServlet extends HttpServlet {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final System.Logger LOG = System.getLogger(PenangDemoServlet.class.getName());
-    private static final Pattern TRIP_ID = Pattern.compile("/([1-9][0-9]{0,18})");
+    private static final String POSITIVE_ID = "([1-9][0-9]{0,18})";
+    private static final Pattern ID = Pattern.compile("/" + POSITIVE_ID);
+    private static final Pattern TRIP = Pattern.compile("/trip/" + POSITIVE_ID);
     private static final Pattern STATUS = Pattern.compile("/status/(PLANNING|CONFIRMED|COMPLETED|CANCELLED)");
+    private static final Pattern RESERVATION_STATUS = Pattern.compile("/" + POSITIVE_ID + "/status");
 
     @Reference
-    private PenangTripStore store;
+    private PenangTripStore trips;
+
+    @Reference
+    private IReservationPlanning reservations;
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        response.setHeader("Cache-Control", "no-store");
-        String route = request.getServletPath();
-        String path = request.getPathInfo();
-        try {
-            if ("/api/trips".equals(route)) {
-                if (path == null || "/".equals(path)) {
-                    writeJson(response, HttpServletResponse.SC_OK, store.trips());
-                    return;
+        handle(response, HttpServletResponse.SC_OK, () -> {
+            String path = path(request);
+            if ("/api/trips".equals(request.getServletPath())) {
+                return getTrip(path);
+            }
+            boolean flight = isFlight(request);
+            var trip = TRIP.matcher(path);
+            if (trip.matches()) {
+                long tripId = id(trip);
+                return flight ? reservations.flights(tripId) : reservations.hotels(tripId);
+            }
+            long reservationId = id(ID.matcher(path));
+            return flight
+                ? reservations.flight(reservationId).orElseThrow(() -> new NoSuchElementException("Flight not found."))
+                : reservations.hotel(reservationId).orElseThrow(() -> new NoSuchElementException("Hotel not found."));
+        });
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
+        if ("/api/trips".equals(request.getServletPath())) {
+            super.doPost(request, response);
+            return;
+        }
+        handle(response, HttpServletResponse.SC_CREATED, () -> {
+            long tripId = id(TRIP.matcher(path(request)));
+            ObjectNode body = objectBody(request);
+            return isFlight(request)
+                ? reservations.createFlight(tripId, fields(body, FlightDetails.class))
+                : reservations.createHotel(tripId, fields(body, HotelDetails.class));
+        });
+    }
+
+    @Override
+    protected void doPut(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
+        if ("/api/trips".equals(request.getServletPath())) {
+            super.doPut(request, response);
+            return;
+        }
+        handle(response, HttpServletResponse.SC_OK, () -> {
+            String path = path(request);
+            boolean flight = isFlight(request);
+            var transition = RESERVATION_STATUS.matcher(path);
+            if (transition.matches()) {
+                long reservationId = id(transition);
+                JsonNode value = objectBody(request).path("status");
+                if (!value.isTextual()) {
+                    throw new IllegalArgumentException("Reservation status is required.");
                 }
-                var status = STATUS.matcher(path);
-                if (status.matches()) {
-                    writeJson(response, HttpServletResponse.SC_OK, store.trips(status.group(1)));
-                    return;
-                }
+                var next = ReservationStatus.valueOf(value.textValue());
+                return flight ? reservations.updateFlightStatus(reservationId, next)
+                    : reservations.updateHotelStatus(reservationId, next);
             }
 
-            var id = TRIP_ID.matcher(path == null ? "" : path);
-            if (!id.matches()) {
-                writeJson(response, HttpServletResponse.SC_NOT_FOUND, Map.of("message", "Route not found."));
-                return;
-            }
-            long tripId = Long.parseLong(id.group(1));
-            var trip = store.trip(tripId);
-            if (trip.isEmpty()) {
-                writeJson(response, HttpServletResponse.SC_NOT_FOUND, Map.of("message", "Trip not found."));
-                return;
-            }
-            Object result = switch (route) {
-                case "/api/flights/trip" -> store.flights(tripId);
-                case "/api/hotels/trip" -> store.hotels(tripId);
-                default -> trip.get();
-            };
-            writeJson(response, HttpServletResponse.SC_OK, result);
-        } catch (NumberFormatException invalidId) {
-            writeJson(response, HttpServletResponse.SC_BAD_REQUEST, Map.of("message", "Invalid trip ID."));
+            long reservationId = id(ID.matcher(path));
+            var body = objectBody(request);
+            return flight
+                ? reservations.updateFlight(reservationId, fields(body, FlightDetails.class), body.has("cabinAllowanceKg"))
+                : reservations.updateHotel(reservationId, fields(body, HotelDetails.class));
+        });
+    }
+
+    private Object getTrip(String path) throws SQLException {
+        if (path.isEmpty() || "/".equals(path)) {
+            return trips.trips();
+        }
+        var status = STATUS.matcher(path);
+        if (status.matches()) {
+            return trips.trips(status.group(1));
+        }
+        return trips.trip(id(ID.matcher(path))).orElseThrow(() -> new NoSuchElementException("Trip not found."));
+    }
+
+    private static boolean isFlight(HttpServletRequest request) {
+        return "/api/flights".equals(request.getServletPath());
+    }
+
+    private static String path(HttpServletRequest request) {
+        return request.getPathInfo() == null ? "" : request.getPathInfo();
+    }
+
+    private static long id(Matcher matcher) {
+        if (!matcher.matches()) {
+            throw new NoSuchElementException("Route not found.");
+        }
+        return Long.parseLong(matcher.group(1));
+    }
+
+    private static ObjectNode objectBody(HttpServletRequest request) throws IOException {
+        if (JSON.readTree(request.getInputStream()) instanceof ObjectNode object) {
+            return object;
+        }
+        throw new IllegalArgumentException("An object body is required.");
+    }
+
+    private static <T> T fields(ObjectNode body, Class<T> type) throws IOException {
+        return JSON.readerFor(type).without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .readValue(body);
+    }
+
+    private void handle(HttpServletResponse response, int success, Query query) throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        try {
+            writeJson(response, success, query.run());
+        } catch (NoSuchElementException missing) {
+            writeJson(response, HttpServletResponse.SC_NOT_FOUND, Map.of("message", missing.getMessage()));
+        } catch (IllegalStateException conflict) {
+            writeJson(response, HttpServletResponse.SC_CONFLICT, Map.of("message", conflict.getMessage()));
+        } catch (JsonProcessingException | DateTimeParseException invalid) {
+            writeJson(response, HttpServletResponse.SC_BAD_REQUEST, Map.of("message", "Check the reservation fields and dates."));
+        } catch (IllegalArgumentException invalid) {
+            writeJson(response, HttpServletResponse.SC_BAD_REQUEST, Map.of("message", invalid.getMessage()));
         } catch (SQLException unavailable) {
-            LOG.log(System.Logger.Level.ERROR, "Could not read the Penang demo data.", unavailable);
+            LOG.log(System.Logger.Level.ERROR, "Could not access the OSGi reservations.", unavailable);
             writeJson(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
                 Map.of("message", "The OSGi demo database is unavailable."));
         }
     }
 
-    private void writeJson(HttpServletResponse response, int status, Object body) throws IOException {
+    private static void writeJson(HttpServletResponse response, int status, Object body) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         JSON.writeValue(response.getWriter(), body);
+    }
+
+    @FunctionalInterface
+    private interface Query {
+        Object run() throws SQLException, IOException;
     }
 }
