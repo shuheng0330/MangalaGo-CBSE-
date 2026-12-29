@@ -3,16 +3,20 @@ package com.mangalago.service;
 import com.mangalago.model.BookedPeriod;
 import com.mangalago.model.ComparisonResult;
 import com.mangalago.model.CoverageResult;
+import com.mangalago.model.ExpenseDetails;
+import com.mangalago.model.ExpenseSyncResult;
 import com.mangalago.model.Flight;
 import com.mangalago.model.FlightPackingContext;
 import com.mangalago.model.Hotel;
 import com.mangalago.model.RefundEstimate;
+import com.mangalago.model.ReservationExpense;
 import com.mangalago.model.ReservationKey;
 import com.mangalago.model.ReservationStatus;
 import com.mangalago.model.TripDates;
 import com.mangalago.repository.FlightRepository;
 import com.mangalago.repository.HotelRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +27,9 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +37,7 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
     private final FlightRepository flightRepository;
     private final HotelRepository hotelRepository;
     private final ITripQuery tripQuery;
+    private final ObjectProvider<IReservationExpense> reservationExpenses;
 
     @Override
     @Transactional
@@ -109,7 +116,7 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
 
         BigDecimal bookingAmount = switch (key.type()) {
             case FLIGHT -> flightRepository.findById(key.id())
-                .map(flight -> refundPrice(flight.getPrice()))
+                .map(flight -> bookingPrice(flight.getPrice()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight not found."));
             case HOTEL -> hotelRepository.findById(key.id())
                 .map(this::hotelBookingAmount)
@@ -143,17 +150,73 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
             .toList();
     }
 
+    @Override
+    @Transactional
+    public ExpenseSyncResult recordReservationExpense(ReservationKey key, ExpenseDetails details) {
+        if (new HashSet<>(details.splitMemberIds()).size() != details.splitMemberIds().size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter each split member once.");
+        }
+
+        ReservationExpense expense = switch (key.type()) {
+            case FLIGHT -> {
+                Flight flight = flightRepository.findForUpdate(key.id())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight not found."));
+                requireConfirmed(flight.getReservationStatus());
+                yield bookingExpense(flight.getTrip().getId(), key, bookingPrice(flight.getPrice()), details);
+            }
+            case HOTEL -> {
+                Hotel hotel = hotelRepository.findForUpdate(key.id())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found."));
+                requireConfirmed(hotel.getReservationStatus());
+                yield bookingExpense(hotel.getTrip().getId(), key, hotelBookingAmount(hotel), details);
+            }
+        };
+
+        return expenseProvider().upsertReservationExpense(expense);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ExpenseSyncResult> findReservationExpense(ReservationKey key) {
+        Long tripId = switch (key.type()) {
+            case FLIGHT -> flightRepository.findById(key.id()).map(flight -> flight.getTrip().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flight not found."));
+            case HOTEL -> hotelRepository.findById(key.id()).map(hotel -> hotel.getTrip().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found."));
+        };
+        return expenseProvider().findReservationExpense(tripId, key);
+    }
+
+    private IReservationExpense expenseProvider() {
+        IReservationExpense provider = reservationExpenses.getIfAvailable();
+        if (provider == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Shared Expenses is not connected.");
+        }
+        return provider;
+    }
+
+    private void requireConfirmed(ReservationStatus status) {
+        if (status != ReservationStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confirm the booking before recording its cost.");
+        }
+    }
+
+    private ReservationExpense bookingExpense(Long tripId, ReservationKey key, BigDecimal amount, ExpenseDetails details) {
+        return new ReservationExpense(tripId, key, amount.setScale(2, RoundingMode.HALF_UP),
+            details.payerMemberId(), List.copyOf(details.splitMemberIds()));
+    }
+
     private BigDecimal hotelBookingAmount(Hotel hotel) {
         long nights = ChronoUnit.DAYS.between(hotel.getCheckInDate(), hotel.getCheckOutDate());
         if (nights <= 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Set checkout after check-in to estimate a refund.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Set checkout after check-in to calculate the booking amount.");
         }
-        return refundPrice(hotel.getPricePerNight()).multiply(BigDecimal.valueOf(nights));
+        return bookingPrice(hotel.getPricePerNight()).multiply(BigDecimal.valueOf(nights));
     }
 
-    private BigDecimal refundPrice(Double price) {
+    private BigDecimal bookingPrice(Double price) {
         if (price == null || !Double.isFinite(price) || price < 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Save a valid booking price to estimate a refund.");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Save a valid booking price first.");
         }
         return BigDecimal.valueOf(price);
     }

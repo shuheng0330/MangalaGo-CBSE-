@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type {
-  Trip, Flight, Hotel, CoverageResult, ComparisonResult, RefundEstimate, ReservationStatus, ReservationType,
+  Trip, Flight, Hotel, CoverageResult, ComparisonResult, ExpenseDetails, ExpenseSyncResult, RefundEstimate, ReservationStatus, ReservationType,
   Activity, Budget, PackingList, PackingItem,
 } from '../types';
 
@@ -56,6 +56,10 @@ export const reservationAPI = {
     api.get<ComparisonResult>('/reservations/trip/' + tripId + '/compare', {
       params: { type, ids: ids.join(',') },
     }),
+  getExpense: (type: ReservationType, id: number, signal: AbortSignal) =>
+    api.get<ExpenseSyncResult>('/reservations/' + type + '/' + id + '/expense', { signal }),
+  recordExpense: (type: ReservationType, id: number, details: ExpenseDetails) =>
+    api.post<ExpenseSyncResult>('/reservations/' + type + '/' + id + '/expense', details),
   estimateRefund: (type: ReservationType, id: number, feePercent: string) =>
     api.get<RefundEstimate>('/reservations/' + type + '/' + id + '/refund-estimate', { params: { feePercent } }),
 };

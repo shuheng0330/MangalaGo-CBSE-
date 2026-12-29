@@ -5,6 +5,7 @@ import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
 import AccommodationCoverage from '../components/AccommodationCoverage';
 import ReservationActions from '../components/ReservationActions';
 import ReservationComparison from '../components/ReservationComparison';
+import ReservationExpenseForm from '../components/ReservationExpenseForm';
 import ReservationRefundEstimate from '../components/ReservationRefundEstimate';
 import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
@@ -208,6 +209,9 @@ const TripDetails = () => {
                     {flight.id !== undefined && (
                       <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
                     )}
+                    {flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
+                      <ReservationExpenseForm type="FLIGHT" id={flight.id} />
+                    )}
                   </div>
                 ))}
               </div>
@@ -268,6 +272,9 @@ const TripDetails = () => {
                         type="HOTEL"
                         id={hotel.id}
                       />
+                    )}
+                    {hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
+                      <ReservationExpenseForm type="HOTEL" id={hotel.id} />
                     )}
                   </div>
                 ))}

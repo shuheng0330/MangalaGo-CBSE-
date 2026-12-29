@@ -33,6 +33,20 @@ export interface Flight {
 
 export type ReservationType = 'FLIGHT' | 'HOTEL';
 
+export interface ExpenseDetails {
+  payerMemberId: number;
+  splitMemberIds: number[];
+}
+
+export interface ExpenseSyncResult {
+  reference: string;
+  created: boolean;
+  amount: number;
+  payerMemberId: number;
+  shares: { memberId: number; amount: number }[];
+  demoMode: boolean;
+}
+
 export interface RefundEstimate {
   bookingAmount: number;
   feeAmount: number;
