@@ -16,6 +16,22 @@ public interface IReservationPlanning {
     Hotel updateHotel(long id, HotelDetails details) throws SQLException;
     Flight updateFlightStatus(long id, ReservationStatus status) throws SQLException;
     Hotel updateHotelStatus(long id, ReservationStatus status) throws SQLException;
+    CoverageResult checkAccommodationCoverage(long tripId) throws SQLException;
+    ComparisonResult compareReservations(long tripId, List<ReservationKey> options) throws SQLException;
+
+    record CoverageResult(List<String> missingNights) {
+    }
+
+    record ReservationKey(Type type, long id) {
+        public enum Type {
+            FLIGHT, HOTEL
+        }
+    }
+
+    record ComparisonResult(List<Option> options) {
+        public record Option(long id, String name, String startsAt, String endsAt, BigDecimal price) {
+        }
+    }
 
     record FlightDetails(String airline, String flightNumber, String departureAirport, String arrivalAirport,
                          String departureTime, String arrivalTime, BigDecimal price, BigDecimal cabinAllowanceKg) {

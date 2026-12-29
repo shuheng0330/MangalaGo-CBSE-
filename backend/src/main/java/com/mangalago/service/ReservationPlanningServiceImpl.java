@@ -30,6 +30,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -79,9 +80,10 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
     @Override
     @Transactional(readOnly = true)
     public ComparisonResult compareReservations(Long tripId, List<ReservationKey> options) {
-        if (options.size() != 2 || options.get(0).equals(options.get(1))
-                || options.get(0).type() != options.get(1).type()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose two different reservations of the same type.");
+        if (options.size() < 2 || options.size() > 4
+                || options.stream().distinct().count() != options.size()
+                || options.stream().anyMatch(option -> option.type() != options.get(0).type())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose two to four different reservations of the same type.");
         }
 
         List<Long> ids = options.stream().map(ReservationKey::id).toList();
@@ -98,11 +100,11 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
         };
 
         if (found.size() != ids.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "One or both reservations are unavailable for this trip.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "One or more reservations are unavailable for this trip.");
         }
 
-        return new ComparisonResult(found.get(0).id().equals(ids.get(0))
-            ? found : List.of(found.get(1), found.get(0)));
+        var optionsById = found.stream().collect(Collectors.toMap(ComparisonResult.Option::id, option -> option));
+        return new ComparisonResult(ids.stream().map(optionsById::get).toList());
     }
 
     @Override

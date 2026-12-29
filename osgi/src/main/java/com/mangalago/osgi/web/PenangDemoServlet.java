@@ -9,6 +9,8 @@ import com.mangalago.osgi.demo.PenangTripStore;
 import com.mangalago.osgi.reservation.IReservationPlanning;
 import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
+import com.mangalago.osgi.reservation.IReservationPlanning.ReservationKey;
+import com.mangalago.osgi.reservation.ReservationPlanningServiceImpl.InvalidTripDatesException;
 import com.mangalago.osgi.reservation.ReservationStatus;
 import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletException;
@@ -21,6 +23,7 @@ import org.osgi.service.component.annotations.Reference;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.regex.Matcher;
@@ -29,7 +32,8 @@ import java.util.regex.Pattern;
 @Component(service = Servlet.class, property = {
     "osgi.http.whiteboard.servlet.pattern=/api/trips/*",
     "osgi.http.whiteboard.servlet.pattern=/api/flights/*",
-    "osgi.http.whiteboard.servlet.pattern=/api/hotels/*"
+    "osgi.http.whiteboard.servlet.pattern=/api/hotels/*",
+    "osgi.http.whiteboard.servlet.pattern=/api/reservations/*"
 })
 public final class PenangDemoServlet extends HttpServlet {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -37,6 +41,8 @@ public final class PenangDemoServlet extends HttpServlet {
     private static final String POSITIVE_ID = "([1-9][0-9]{0,18})";
     private static final Pattern ID = Pattern.compile("/" + POSITIVE_ID);
     private static final Pattern TRIP = Pattern.compile("/trip/" + POSITIVE_ID);
+    private static final Pattern COVERAGE = Pattern.compile("/trip/" + POSITIVE_ID + "/coverage");
+    private static final Pattern COMPARISON = Pattern.compile("/trip/" + POSITIVE_ID + "/compare");
     private static final Pattern STATUS = Pattern.compile("/status/(PLANNING|CONFIRMED|COMPLETED|CANCELLED)");
     private static final Pattern RESERVATION_STATUS = Pattern.compile("/" + POSITIVE_ID + "/status");
 
@@ -50,8 +56,16 @@ public final class PenangDemoServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         handle(response, HttpServletResponse.SC_OK, () -> {
             String path = path(request);
-            if ("/api/trips".equals(request.getServletPath())) {
+            String route = request.getServletPath();
+            if ("/api/trips".equals(route)) {
                 return getTrip(path);
+            }
+            if ("/api/reservations".equals(route)) {
+                return compare(request, id(COMPARISON.matcher(path)));
+            }
+            var coverage = COVERAGE.matcher(path);
+            if ("/api/hotels".equals(route) && coverage.matches()) {
+                return reservations.checkAccommodationCoverage(id(coverage));
             }
             boolean flight = isFlight(request);
             var trip = TRIP.matcher(path);
@@ -68,7 +82,7 @@ public final class PenangDemoServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
-        if ("/api/trips".equals(request.getServletPath())) {
+        if (!isBookingRoute(request)) {
             super.doPost(request, response);
             return;
         }
@@ -83,7 +97,7 @@ public final class PenangDemoServlet extends HttpServlet {
 
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
-        if ("/api/trips".equals(request.getServletPath())) {
+        if (!isBookingRoute(request)) {
             super.doPut(request, response);
             return;
         }
@@ -110,6 +124,19 @@ public final class PenangDemoServlet extends HttpServlet {
         });
     }
 
+    private IReservationPlanning.ComparisonResult compare(HttpServletRequest request, long tripId) throws SQLException {
+        String type = request.getParameter("type");
+        String ids = request.getParameter("ids");
+        if (type == null || ids == null) {
+            throw new IllegalArgumentException("Choose two to four reservations to compare.");
+        }
+        ReservationKey.Type kind = ReservationKey.Type.valueOf(type);
+        var options = Arrays.stream(ids.split(",", -1))
+            .map(value -> new ReservationKey(kind, Long.parseLong(value.trim())))
+            .toList();
+        return reservations.compareReservations(tripId, options);
+    }
+
     private Object getTrip(String path) throws SQLException {
         if (path.isEmpty() || "/".equals(path)) {
             return trips.trips();
@@ -119,6 +146,10 @@ public final class PenangDemoServlet extends HttpServlet {
             return trips.trips(status.group(1));
         }
         return trips.trip(id(ID.matcher(path))).orElseThrow(() -> new NoSuchElementException("Trip not found."));
+    }
+
+    private static boolean isBookingRoute(HttpServletRequest request) {
+        return isFlight(request) || "/api/hotels".equals(request.getServletPath());
     }
 
     private static boolean isFlight(HttpServletRequest request) {
@@ -154,6 +185,8 @@ public final class PenangDemoServlet extends HttpServlet {
             writeJson(response, success, query.run());
         } catch (NoSuchElementException missing) {
             writeJson(response, HttpServletResponse.SC_NOT_FOUND, Map.of("message", missing.getMessage()));
+        } catch (InvalidTripDatesException invalid) {
+            writeJson(response, 422, Map.of("message", invalid.getMessage()));
         } catch (IllegalStateException conflict) {
             writeJson(response, HttpServletResponse.SC_CONFLICT, Map.of("message", conflict.getMessage()));
         } catch (JsonProcessingException | DateTimeParseException invalid) {

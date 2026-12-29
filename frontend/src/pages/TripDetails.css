@@ -343,6 +343,13 @@
   width: 100%;
 }
 
+.reservation-comparison-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
 .reservation-comparison-result {
   overflow-x: auto;
   margin-top: 1rem;
@@ -358,6 +365,43 @@
   border-bottom: 1px solid #e5e7eb;
   padding: 0.5rem;
   text-align: left;
+}
+
+.reservation-list-filters {
+  margin-bottom: 1rem;
+}
+
+.reservation-list-controls,
+.reservation-list-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.reservation-list-controls .form-group {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.reservation-list-controls .reservation-list-search {
+  flex: 2 1 16rem;
+}
+
+.reservation-list-summary {
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  color: #555;
+  font-size: 0.95rem;
+}
+
+.reservation-list-summary p {
+  margin: 0;
+}
+
+.reservation-list-summary .btn {
+  padding: 0.4rem 0.75rem;
 }
 
 .reservation-refund,

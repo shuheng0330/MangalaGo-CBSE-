@@ -11,6 +11,8 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +38,24 @@ final class ReservationJdbcStore {
     List<Hotel> hotels(long tripId) throws SQLException {
         return database.query("select " + HOTEL_COLUMNS + " from hotels where trip_id = ? order by check_in_date, id",
             ReservationJdbcStore::hotel, tripId);
+    }
+
+    List<Flight> flights(long tripId, List<Long> ids) throws SQLException {
+        return selected(FLIGHT_COLUMNS, "flights", tripId, ids, ReservationJdbcStore::flight);
+    }
+
+    List<Hotel> hotels(long tripId, List<Long> ids) throws SQLException {
+        return selected(HOTEL_COLUMNS, "hotels", tripId, ids, ReservationJdbcStore::hotel);
+    }
+
+    private <T> List<T> selected(String columns, String table, long tripId, List<Long> ids,
+                                 DemoDatabase.RowMapper<T> mapper) throws SQLException {
+        String placeholders = String.join(", ", Collections.nCopies(ids.size(), "?"));
+        List<Long> parameters = new ArrayList<>(ids.size() + 1);
+        parameters.add(tripId);
+        parameters.addAll(ids);
+        return database.query("select " + columns + " from " + table + " where trip_id = ? and id in ("
+            + placeholders + ")", mapper, parameters.toArray());
     }
 
     Optional<Flight> flight(long id) throws SQLException {

@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Component(service = IReservationPlanning.class)
 public final class ReservationPlanningServiceImpl implements IReservationPlanning {
@@ -95,10 +96,65 @@ public final class ReservationPlanningServiceImpl implements IReservationPlannin
         throw invalidTransition(current.reservationStatus(), status);
     }
 
-    private void requireTrip(long id) throws SQLException {
-        if (trips.trip(id).isEmpty()) {
-            throw new NoSuchElementException("Trip not found.");
+    @Override
+    public CoverageResult checkAccommodationCoverage(long tripId) throws SQLException {
+        var trip = requireTrip(tripId);
+        LocalDate start = LocalDate.parse(trip.startDate());
+        LocalDate end = LocalDate.parse(trip.endDate());
+        if (end.isBefore(start)) {
+            throw new InvalidTripDatesException();
         }
+
+        var stays = store.hotels(tripId).stream()
+            .filter(hotel -> hotel.reservationStatus() == ReservationStatus.CONFIRMED)
+            .map(hotel -> new Stay(LocalDate.parse(hotel.checkInDate()), LocalDate.parse(hotel.checkOutDate())))
+            .toList();
+        return new CoverageResult(start.datesUntil(end)
+            .filter(night -> stays.stream().noneMatch(stay -> stay.covers(night)))
+            .map(LocalDate::toString)
+            .toList());
+    }
+
+    @Override
+    public ComparisonResult compareReservations(long tripId, List<ReservationKey> options) throws SQLException {
+        if (options.size() < 2 || options.size() > 4
+                || options.stream().distinct().count() != options.size()
+                || options.stream().anyMatch(option -> option.type() != options.get(0).type())) {
+            throw new IllegalArgumentException("Choose two to four different reservations of the same type.");
+        }
+
+        var ids = options.stream().map(ReservationKey::id).toList();
+        var found = switch (options.get(0).type()) {
+            case FLIGHT -> store.flights(tripId, ids).stream()
+                .map(flight -> new ComparisonResult.Option(flight.id(), flight.airline() + " " + flight.flightNumber(),
+                    flight.departureTime(), flight.arrivalTime(), flight.price()))
+                .toList();
+            case HOTEL -> store.hotels(tripId, ids).stream()
+                .map(hotel -> new ComparisonResult.Option(hotel.id(), hotel.name(),
+                    hotel.checkInDate(), hotel.checkOutDate(), hotel.pricePerNight()))
+                .toList();
+        };
+        if (found.size() != ids.size()) {
+            throw new NoSuchElementException("One or more reservations are unavailable for this trip.");
+        }
+        var optionsById = found.stream().collect(Collectors.toMap(ComparisonResult.Option::id, option -> option));
+        return new ComparisonResult(ids.stream().map(optionsById::get).toList());
+    }
+
+    public static final class InvalidTripDatesException extends RuntimeException {
+        public InvalidTripDatesException() {
+            super("Trip dates are out of order.");
+        }
+    }
+
+    private record Stay(LocalDate checkIn, LocalDate checkOut) {
+        boolean covers(LocalDate night) {
+            return !night.isBefore(checkIn) && night.isBefore(checkOut);
+        }
+    }
+
+    private PenangTripStore.Trip requireTrip(long id) throws SQLException {
+        return trips.trip(id).orElseThrow(() -> new NoSuchElementException("Trip not found."));
     }
 
     private static void validate(FlightDetails details) {

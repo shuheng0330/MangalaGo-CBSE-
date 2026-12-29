@@ -6,6 +6,7 @@ import AccommodationCoverage from '../components/AccommodationCoverage';
 import ReservationActions from '../components/ReservationActions';
 import ReservationComparison from '../components/ReservationComparison';
 import ReservationExpenseForm from '../components/ReservationExpenseForm';
+import ReservationList from '../components/ReservationList';
 import ReservationRefundEstimate from '../components/ReservationRefundEstimate';
 import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
@@ -170,7 +171,7 @@ const TripDetails = () => {
               <h2>Flights</h2>
               <button type="button" className="btn btn-primary" onClick={() => setEditingFlight('new')}>Add Flight</button>
             </div>
-            {!osgiDemo && <ReservationComparison key={id} tripId={Number(id)} type="FLIGHT" reservations={flights} />}
+            <ReservationComparison key={id} tripId={Number(id)} type="FLIGHT" reservations={flights} />
             {editingFlight && (
               <FlightForm
                 key={editingFlight === 'new' ? 'new' : editingFlight.id}
@@ -187,39 +188,37 @@ const TripDetails = () => {
                 }}
               />
             )}
-            {flights.length === 0 ? (
-              <p className="empty-message">No flights added yet.</p>
-            ) : (
-              <div className="items-list">
-                {flights.map((flight) => (
-                  <div key={flight.id} className="item-card">
-                    <h3>{flight.airline} {flight.flightNumber}</h3>
-                    <p><strong>From:</strong> {flight.departureAirport} → <strong>To:</strong> {flight.arrivalAirport}</p>
-                    <p><strong>Departure:</strong> {new Date(flight.departureTime).toLocaleString()}</p>
-                    <p><strong>Arrival:</strong> {new Date(flight.arrivalTime).toLocaleString()}</p>
-                    {flight.confirmationNumber && <p><strong>Confirmation:</strong> {flight.confirmationNumber}</p>}
-                    {flight.price != null && <p><strong>Price:</strong> ${flight.price}</p>}
-                    <p><strong>Cabin allowance per traveler:</strong> {flight.cabinAllowanceKg == null ? 'Unknown' : flight.cabinAllowanceKg + ' kg'}</p>
-                    {flight.id !== undefined && (
-                      <ReservationActions
-                        status={flight.reservationStatus ?? 'PENDING'}
-                        onEdit={() => setEditingFlight(flight)}
-                        onStatusChange={async status => {
-                          const saved = await flightAPI.updateStatus(Number(flight.id), status);
-                          setFlights(records => records.map(record => record.id === saved.data.id ? saved.data : record));
-                        }}
-                      />
-                    )}
-                    {!osgiDemo && flight.id !== undefined && (
-                      <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
-                    )}
-                    {!osgiDemo && flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
-                      <ReservationExpenseForm type="FLIGHT" id={flight.id} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <ReservationList
+              type="FLIGHT"
+              reservations={flights}
+              renderCard={flight => (
+                <div key={flight.id} className="item-card">
+                  <h3>{flight.airline} {flight.flightNumber}</h3>
+                  <p><strong>From:</strong> {flight.departureAirport} → <strong>To:</strong> {flight.arrivalAirport}</p>
+                  <p><strong>Departure:</strong> {new Date(flight.departureTime).toLocaleString()}</p>
+                  <p><strong>Arrival:</strong> {new Date(flight.arrivalTime).toLocaleString()}</p>
+                  {flight.confirmationNumber && <p><strong>Confirmation:</strong> {flight.confirmationNumber}</p>}
+                  {flight.price != null && <p><strong>Price:</strong> ${flight.price}</p>}
+                  <p><strong>Cabin allowance per traveler:</strong> {flight.cabinAllowanceKg == null ? 'Unknown' : flight.cabinAllowanceKg + ' kg'}</p>
+                  {flight.id !== undefined && (
+                    <ReservationActions
+                      status={flight.reservationStatus ?? 'PENDING'}
+                      onEdit={() => setEditingFlight(flight)}
+                      onStatusChange={async status => {
+                        const saved = await flightAPI.updateStatus(Number(flight.id), status);
+                        setFlights(records => records.map(record => record.id === saved.data.id ? saved.data : record));
+                      }}
+                    />
+                  )}
+                  {!osgiDemo && flight.id !== undefined && (
+                    <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
+                  )}
+                  {!osgiDemo && flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
+                    <ReservationExpenseForm type="FLIGHT" id={flight.id} />
+                  )}
+                </div>
+              )}
+            />
           </div>
         )}
 
@@ -229,8 +228,8 @@ const TripDetails = () => {
               <h2>Hotels</h2>
               <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>
             </div>
-            {!osgiDemo && <AccommodationCoverage key={id} tripId={Number(id)} hotels={hotels} />}
-            {!osgiDemo && <ReservationComparison key={id} tripId={Number(id)} type="HOTEL" reservations={hotels} />}
+            <AccommodationCoverage key={"coverage-" + id} tripId={Number(id)} hotels={hotels} />
+            <ReservationComparison key={id} tripId={Number(id)} type="HOTEL" reservations={hotels} />
             {editingHotel && (
               <HotelForm
                 key={editingHotel === 'new' ? 'new' : editingHotel.id}
@@ -247,43 +246,41 @@ const TripDetails = () => {
                 }}
               />
             )}
-            {hotels.length === 0 ? (
-              <p className="empty-message">No hotels added yet.</p>
-            ) : (
-              <div className="items-list">
-                {hotels.map((hotel) => (
-                  <div key={hotel.id} className="item-card">
-                    <h3>{hotel.name}</h3>
-                    <p><strong>Address:</strong> {hotel.address}</p>
-                    {hotel.city && <p><strong>City:</strong> {hotel.city}</p>}
-                    <p><strong>Check-in:</strong> {new Date(hotel.checkInDate).toLocaleDateString()}</p>
-                    <p><strong>Check-out:</strong> {new Date(hotel.checkOutDate).toLocaleDateString()}</p>
-                    {hotel.confirmationNumber && <p><strong>Confirmation:</strong> {hotel.confirmationNumber}</p>}
-                    {hotel.pricePerNight != null && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
-                    {hotel.id !== undefined && (
-                      <ReservationActions
-                        status={hotel.reservationStatus ?? 'PENDING'}
-                        onEdit={() => setEditingHotel(hotel)}
-                        onStatusChange={async status => {
-                          const saved = await hotelAPI.updateStatus(Number(hotel.id), status);
-                          setHotels(records => records.map(record => record.id === saved.data.id ? saved.data : record));
-                        }}
-                      />
-                    )}
-                    {!osgiDemo && hotel.id !== undefined && (
-                      <ReservationRefundEstimate
-                        key={[hotel.pricePerNight, hotel.checkInDate, hotel.checkOutDate].join('/')}
-                        type="HOTEL"
-                        id={hotel.id}
-                      />
-                    )}
-                    {!osgiDemo && hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
-                      <ReservationExpenseForm type="HOTEL" id={hotel.id} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <ReservationList
+              type="HOTEL"
+              reservations={hotels}
+              renderCard={hotel => (
+                <div key={hotel.id} className="item-card">
+                  <h3>{hotel.name}</h3>
+                  <p><strong>Address:</strong> {hotel.address}</p>
+                  {hotel.city && <p><strong>City:</strong> {hotel.city}</p>}
+                  <p><strong>Check-in:</strong> {new Date(hotel.checkInDate).toLocaleDateString()}</p>
+                  <p><strong>Check-out:</strong> {new Date(hotel.checkOutDate).toLocaleDateString()}</p>
+                  {hotel.confirmationNumber && <p><strong>Confirmation:</strong> {hotel.confirmationNumber}</p>}
+                  {hotel.pricePerNight != null && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
+                  {hotel.id !== undefined && (
+                    <ReservationActions
+                      status={hotel.reservationStatus ?? 'PENDING'}
+                      onEdit={() => setEditingHotel(hotel)}
+                      onStatusChange={async status => {
+                        const saved = await hotelAPI.updateStatus(Number(hotel.id), status);
+                        setHotels(records => records.map(record => record.id === saved.data.id ? saved.data : record));
+                      }}
+                    />
+                  )}
+                  {!osgiDemo && hotel.id !== undefined && (
+                    <ReservationRefundEstimate
+                      key={[hotel.pricePerNight, hotel.checkInDate, hotel.checkOutDate].join('/')}
+                      type="HOTEL"
+                      id={hotel.id}
+                    />
+                  )}
+                  {!osgiDemo && hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
+                    <ReservationExpenseForm type="HOTEL" id={hotel.id} />
+                  )}
+                </div>
+              )}
+            />
           </div>
         )}
 
