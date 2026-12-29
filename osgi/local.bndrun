@@ -20,4 +20,8 @@
     org.apache.felix.http.servlet-api, \
     org.apache.felix.http.wrappers, \
     org.apache.felix.http.jetty12, \
+    com.fasterxml.jackson.core.jackson-annotations, \
+    com.fasterxml.jackson.core.jackson-core, \
+    com.fasterxml.jackson.core.jackson-databind, \
+    org.postgresql.jdbc, \
     com.mangalago.osgi.web

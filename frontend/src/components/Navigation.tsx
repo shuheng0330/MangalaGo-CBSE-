@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { osgiReadOnly } from '../services/api';
 import './Navigation.css';
 
 const Navigation = () => {
@@ -12,7 +13,7 @@ const Navigation = () => {
         <ul className="nav-menu">
           <li><Link to="/">Home</Link></li>
           <li><Link to="/trips">My Trips</Link></li>
-          <li><Link to="/create-trip">New Trip</Link></li>
+          {!osgiReadOnly && <li><Link to="/create-trip">New Trip</Link></li>}
         </ul>
       </div>
     </nav>

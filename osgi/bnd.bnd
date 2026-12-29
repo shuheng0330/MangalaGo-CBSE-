@@ -1,2 +1,2 @@
 Bundle-SymbolicName: com.mangalago.osgi.web
--dsannotations: com.mangalago.osgi.web.*
+-dsannotations: com.mangalago.osgi.*
