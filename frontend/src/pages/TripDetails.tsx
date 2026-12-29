@@ -1,7 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI } from '../services/api';
+import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI, osgiDemo } from '../services/api';
 import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
+import AccommodationCoverage from '../components/AccommodationCoverage';
+import ReservationActions from '../components/ReservationActions';
+import ReservationComparison from '../components/ReservationComparison';
+import ReservationExpenseForm from '../components/ReservationExpenseForm';
+import ReservationList from '../components/ReservationList';
+import ReservationRefundEstimate from '../components/ReservationRefundEstimate';
+import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
 
 const TripDetails = () => {
@@ -10,12 +17,16 @@ const TripDetails = () => {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [flights, setFlights] = useState<Flight[]>([]);
   const [hotels, setHotels] = useState<Hotel[]>([]);
+  const [editingFlight, setEditingFlight] = useState<Flight | 'new' | null>(null);
+  const [editingHotel, setEditingHotel] = useState<Hotel | 'new' | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [budget, setBudget] = useState<Budget | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'overview' | 'flights' | 'hotels' | 'activities' | 'budget'>('overview');
 
   useEffect(() => {
+    setEditingFlight(null);
+    setEditingHotel(null);
     if (id) {
       fetchTripDetails();
     }
@@ -29,9 +40,9 @@ const TripDetails = () => {
       
       const [tripRes, flightsRes, hotelsRes, activitiesRes] = await Promise.all([
         tripAPI.getById(tripId),
-        flightAPI.getByTripId(tripId).catch(() => ({ data: [] })),
-        hotelAPI.getByTripId(tripId).catch(() => ({ data: [] })),
-        activityAPI.getByTripId(tripId).catch(() => ({ data: [] })),
+        osgiDemo ? flightAPI.getByTripId(tripId) : flightAPI.getByTripId(tripId).catch(() => ({ data: [] })),
+        osgiDemo ? hotelAPI.getByTripId(tripId) : hotelAPI.getByTripId(tripId).catch(() => ({ data: [] })),
+        osgiDemo ? { data: [] } : activityAPI.getByTripId(tripId).catch(() => ({ data: [] })),
       ]);
       
       setTrip(tripRes.data);
@@ -40,8 +51,7 @@ const TripDetails = () => {
       setActivities(activitiesRes.data);
       
       try {
-        const budgetRes = await budgetAPI.getByTripId(tripId);
-        setBudget(budgetRes.data);
+        setBudget(osgiDemo ? null : (await budgetAPI.getByTripId(tripId)).data);
       } catch {
         setBudget(null);
       }
@@ -67,6 +77,7 @@ const TripDetails = () => {
       <div className="trip-header">
         <button onClick={() => navigate('/trips')} className="back-btn">← Back to Trips</button>
         <h1>{trip.name}</h1>
+        {osgiDemo && <p>OSGi demo</p>}
         <p className="destination">📍 {trip.destination}</p>
         <p className="dates">
           📅 {new Date(trip.startDate).toLocaleDateString()} - {new Date(trip.endDate).toLocaleDateString()}
@@ -93,18 +104,22 @@ const TripDetails = () => {
         >
           Hotels ({hotels.length})
         </button>
-        <button 
-          className={activeTab === 'activities' ? 'tab active' : 'tab'}
-          onClick={() => setActiveTab('activities')}
-        >
-          Activities ({activities.length})
-        </button>
-        <button 
-          className={activeTab === 'budget' ? 'tab active' : 'tab'}
-          onClick={() => setActiveTab('budget')}
-        >
-          Budget
-        </button>
+        {!osgiDemo && (
+          <button
+            className={activeTab === 'activities' ? 'tab active' : 'tab'}
+            onClick={() => setActiveTab('activities')}
+          >
+            Activities ({activities.length})
+          </button>
+        )}
+        {!osgiDemo && (
+          <button
+            className={activeTab === 'budget' ? 'tab active' : 'tab'}
+            onClick={() => setActiveTab('budget')}
+          >
+            Budget
+          </button>
+        )}
       </div>
 
       <div className="tab-content">
@@ -152,46 +167,120 @@ const TripDetails = () => {
 
         {activeTab === 'flights' && (
           <div className="flights">
-            <h2>Flights</h2>
-            {flights.length === 0 ? (
-              <p className="empty-message">No flights added yet.</p>
-            ) : (
-              <div className="items-list">
-                {flights.map((flight) => (
-                  <div key={flight.id} className="item-card">
-                    <h3>{flight.airline} {flight.flightNumber}</h3>
-                    <p><strong>From:</strong> {flight.departureAirport} → <strong>To:</strong> {flight.arrivalAirport}</p>
-                    <p><strong>Departure:</strong> {new Date(flight.departureTime).toLocaleString()}</p>
-                    <p><strong>Arrival:</strong> {new Date(flight.arrivalTime).toLocaleString()}</p>
-                    {flight.confirmationNumber && <p><strong>Confirmation:</strong> {flight.confirmationNumber}</p>}
-                    {flight.price && <p><strong>Price:</strong> ${flight.price}</p>}
-                  </div>
-                ))}
-              </div>
+            <div className="reservation-heading">
+              <h2>Flights</h2>
+              <button type="button" className="btn btn-primary" onClick={() => setEditingFlight('new')}>Add Flight</button>
+            </div>
+            <ReservationComparison key={id} tripId={Number(id)} type="FLIGHT" reservations={flights} />
+            {editingFlight && (
+              <FlightForm
+                key={editingFlight === 'new' ? 'new' : editingFlight.id}
+                flight={editingFlight === 'new' ? undefined : editingFlight}
+                onClose={() => setEditingFlight(null)}
+                onSave={async details => {
+                  const saved = details.id === undefined
+                    ? await flightAPI.create(Number(id), details)
+                    : await flightAPI.update(details.id, details);
+                  setFlights(records => details.id === undefined
+                    ? [...records, saved.data]
+                    : records.map(record => record.id === saved.data.id ? saved.data : record));
+                  setEditingFlight(null);
+                }}
+              />
             )}
+            <ReservationList
+              type="FLIGHT"
+              reservations={flights}
+              renderCard={flight => (
+                <div key={flight.id} className="item-card">
+                  <h3>{flight.airline} {flight.flightNumber}</h3>
+                  <p><strong>From:</strong> {flight.departureAirport} → <strong>To:</strong> {flight.arrivalAirport}</p>
+                  <p><strong>Departure:</strong> {new Date(flight.departureTime).toLocaleString()}</p>
+                  <p><strong>Arrival:</strong> {new Date(flight.arrivalTime).toLocaleString()}</p>
+                  {flight.confirmationNumber && <p><strong>Confirmation:</strong> {flight.confirmationNumber}</p>}
+                  {flight.price != null && <p><strong>Price:</strong> ${flight.price}</p>}
+                  <p><strong>Cabin allowance per traveler:</strong> {flight.cabinAllowanceKg == null ? 'Unknown' : flight.cabinAllowanceKg + ' kg'}</p>
+                  {flight.id !== undefined && (
+                    <ReservationActions
+                      status={flight.reservationStatus ?? 'PENDING'}
+                      onEdit={() => setEditingFlight(flight)}
+                      onStatusChange={async status => {
+                        const saved = await flightAPI.updateStatus(Number(flight.id), status);
+                        setFlights(records => records.map(record => record.id === saved.data.id ? saved.data : record));
+                      }}
+                    />
+                  )}
+                  {flight.id !== undefined && (
+                    <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
+                  )}
+                  {flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
+                    <ReservationExpenseForm type="FLIGHT" id={flight.id} />
+                  )}
+                </div>
+              )}
+            />
           </div>
         )}
 
         {activeTab === 'hotels' && (
           <div className="hotels">
-            <h2>Hotels</h2>
-            {hotels.length === 0 ? (
-              <p className="empty-message">No hotels added yet.</p>
-            ) : (
-              <div className="items-list">
-                {hotels.map((hotel) => (
-                  <div key={hotel.id} className="item-card">
-                    <h3>{hotel.name}</h3>
-                    <p><strong>Address:</strong> {hotel.address}</p>
-                    {hotel.city && <p><strong>City:</strong> {hotel.city}</p>}
-                    <p><strong>Check-in:</strong> {new Date(hotel.checkInDate).toLocaleDateString()}</p>
-                    <p><strong>Check-out:</strong> {new Date(hotel.checkOutDate).toLocaleDateString()}</p>
-                    {hotel.confirmationNumber && <p><strong>Confirmation:</strong> {hotel.confirmationNumber}</p>}
-                    {hotel.pricePerNight && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
-                  </div>
-                ))}
-              </div>
+            <div className="reservation-heading">
+              <h2>Hotels</h2>
+              <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>
+            </div>
+            <AccommodationCoverage key={"coverage-" + id} tripId={Number(id)} hotels={hotels} />
+            <ReservationComparison key={id} tripId={Number(id)} type="HOTEL" reservations={hotels} />
+            {editingHotel && (
+              <HotelForm
+                key={editingHotel === 'new' ? 'new' : editingHotel.id}
+                hotel={editingHotel === 'new' ? undefined : editingHotel}
+                onClose={() => setEditingHotel(null)}
+                onSave={async details => {
+                  const saved = details.id === undefined
+                    ? await hotelAPI.create(Number(id), details)
+                    : await hotelAPI.update(details.id, details);
+                  setHotels(records => details.id === undefined
+                    ? [...records, saved.data]
+                    : records.map(record => record.id === saved.data.id ? saved.data : record));
+                  setEditingHotel(null);
+                }}
+              />
             )}
+            <ReservationList
+              type="HOTEL"
+              reservations={hotels}
+              renderCard={hotel => (
+                <div key={hotel.id} className="item-card">
+                  <h3>{hotel.name}</h3>
+                  <p><strong>Address:</strong> {hotel.address}</p>
+                  {hotel.city && <p><strong>City:</strong> {hotel.city}</p>}
+                  <p><strong>Check-in:</strong> {new Date(hotel.checkInDate).toLocaleDateString()}</p>
+                  <p><strong>Check-out:</strong> {new Date(hotel.checkOutDate).toLocaleDateString()}</p>
+                  {hotel.confirmationNumber && <p><strong>Confirmation:</strong> {hotel.confirmationNumber}</p>}
+                  {hotel.pricePerNight != null && <p><strong>Price per night:</strong> ${hotel.pricePerNight}</p>}
+                  {hotel.id !== undefined && (
+                    <ReservationActions
+                      status={hotel.reservationStatus ?? 'PENDING'}
+                      onEdit={() => setEditingHotel(hotel)}
+                      onStatusChange={async status => {
+                        const saved = await hotelAPI.updateStatus(Number(hotel.id), status);
+                        setHotels(records => records.map(record => record.id === saved.data.id ? saved.data : record));
+                      }}
+                    />
+                  )}
+                  {hotel.id !== undefined && (
+                    <ReservationRefundEstimate
+                      key={[hotel.pricePerNight, hotel.checkInDate, hotel.checkOutDate].join('/')}
+                      type="HOTEL"
+                      id={hotel.id}
+                    />
+                  )}
+                  {hotel.id !== undefined && hotel.reservationStatus === 'CONFIRMED' && (
+                    <ReservationExpenseForm type="HOTEL" id={hotel.id} />
+                  )}
+                </div>
+              )}
+            />
           </div>
         )}
 

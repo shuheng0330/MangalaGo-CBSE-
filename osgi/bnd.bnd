@@ -1,0 +1,3 @@
+Bundle-SymbolicName: com.mangalago.osgi.web
+Export-Package: com.mangalago.osgi.reservation;version="1.0.0",com.mangalago.osgi.expense;version="1.0.0"
+-dsannotations: com.mangalago.osgi.*

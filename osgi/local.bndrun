@@ -1,0 +1,27 @@
+-runfw: org.apache.felix.framework
+-runee: JavaSE-17
+-runproperties: \
+    org.apache.felix.http.host=127.0.0.1, \
+    org.osgi.service.http.port=8081
+
+-runbundles: \
+    org.osgi.util.function, \
+    org.osgi.util.promise, \
+    org.objectweb.asm, \
+    org.objectweb.asm.tree, \
+    org.objectweb.asm.tree.analysis, \
+    org.objectweb.asm.commons, \
+    org.objectweb.asm.util, \
+    org.apache.aries.spifly.dynamic.bundle, \
+    slf4j.api, \
+    slf4j.simple, \
+    org.osgi.service.component, \
+    org.apache.felix.scr, \
+    org.apache.felix.http.servlet-api, \
+    org.apache.felix.http.wrappers, \
+    org.apache.felix.http.jetty12, \
+    com.fasterxml.jackson.core.jackson-annotations, \
+    com.fasterxml.jackson.core.jackson-core, \
+    com.fasterxml.jackson.core.jackson-databind, \
+    org.postgresql.jdbc, \
+    com.mangalago.osgi.web

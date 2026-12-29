@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: mangalago_osgi
+      POSTGRES_USER: mangalago_osgi
+      POSTGRES_PASSWORD: mangalago_osgi_local
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - penang_data:/var/lib/postgresql/data
+      - ./db/penang.sql:/docker-entrypoint-initdb.d/01-penang.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mangalago_osgi -d mangalago_osgi"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  penang_data:

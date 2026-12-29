@@ -1,12 +1,15 @@
 package com.mangalago.service;
 
 import com.mangalago.model.Hotel;
+import com.mangalago.model.ReservationStatus;
 import com.mangalago.model.Trip;
 import com.mangalago.repository.HotelRepository;
 import com.mangalago.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @Service
@@ -34,13 +37,16 @@ public class HotelService {
         Trip trip = tripRepository.findById(tripId)
             .orElseThrow(() -> new RuntimeException("Trip not found with id: " + tripId));
         
+        hotel.setId(null);
         hotel.setTrip(trip);
+        hotel.setReservationStatus(ReservationStatus.PENDING);
         return hotelRepository.save(hotel);
     }
     
     @Transactional
     public Hotel updateHotel(Long id, Hotel hotelDetails) {
-        Hotel hotel = getHotelById(id);
+        Hotel hotel = hotelRepository.findForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found."));
         
         hotel.setName(hotelDetails.getName());
         hotel.setAddress(hotelDetails.getAddress());

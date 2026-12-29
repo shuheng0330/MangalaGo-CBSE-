@@ -1,7 +1,11 @@
 import axios from 'axios';
-import type { Trip, Flight, Hotel, Activity, Budget, PackingList, PackingItem } from '../types';
+import type {
+  Trip, Flight, Hotel, CoverageResult, ComparisonResult, ExpenseDetails, ExpenseSyncResult, RefundEstimate, ReservationStatus, ReservationType,
+  Activity, Budget, PackingList, PackingItem,
+} from '../types';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+export const osgiDemo = import.meta.env.MODE === 'osgi';
+const API_BASE_URL = osgiDemo ? '/api' : 'http://localhost:8080/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -29,6 +33,8 @@ export const flightAPI = {
   getByTripId: (tripId: number) => api.get<Flight[]>(`/flights/trip/${tripId}`),
   create: (tripId: number, flight: Flight) => api.post<Flight>(`/flights/trip/${tripId}`, flight),
   update: (id: number, flight: Flight) => api.put<Flight>(`/flights/${id}`, flight),
+  updateStatus: (id: number, status: ReservationStatus) =>
+    api.put<Flight>('/flights/' + id + '/status', { status }),
   delete: (id: number) => api.delete(`/flights/${id}`),
 };
 
@@ -37,9 +43,26 @@ export const hotelAPI = {
   getAll: () => api.get<Hotel[]>('/hotels'),
   getById: (id: number) => api.get<Hotel>(`/hotels/${id}`),
   getByTripId: (tripId: number) => api.get<Hotel[]>(`/hotels/trip/${tripId}`),
+  getAccommodationCoverage: (tripId: number, signal: AbortSignal) =>
+    api.get<CoverageResult>(`/hotels/trip/${tripId}/coverage`, { signal }),
   create: (tripId: number, hotel: Hotel) => api.post<Hotel>(`/hotels/trip/${tripId}`, hotel),
   update: (id: number, hotel: Hotel) => api.put<Hotel>(`/hotels/${id}`, hotel),
+  updateStatus: (id: number, status: ReservationStatus) =>
+    api.put<Hotel>('/hotels/' + id + '/status', { status }),
   delete: (id: number) => api.delete(`/hotels/${id}`),
+};
+
+export const reservationAPI = {
+  compare: (tripId: number, type: ReservationType, ids: number[]) =>
+    api.get<ComparisonResult>('/reservations/trip/' + tripId + '/compare', {
+      params: { type, ids: ids.join(',') },
+    }),
+  getExpense: (type: ReservationType, id: number, signal: AbortSignal) =>
+    api.get<ExpenseSyncResult>('/reservations/' + type + '/' + id + '/expense', { signal }),
+  recordExpense: (type: ReservationType, id: number, details: ExpenseDetails) =>
+    api.post<ExpenseSyncResult>('/reservations/' + type + '/' + id + '/expense', details),
+  estimateRefund: (type: ReservationType, id: number, feePercent: string) =>
+    api.get<RefundEstimate>('/reservations/' + type + '/' + id + '/refund-estimate', { params: { feePercent } }),
 };
 
 // Activity API

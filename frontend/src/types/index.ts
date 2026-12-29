@@ -13,8 +13,12 @@ export interface Trip {
   packingList?: PackingList;
 }
 
+export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED';
+
 export interface Flight {
   id?: number;
+  reservationStatus?: ReservationStatus;
+  cabinAllowanceKg?: number | null;
   airline: string;
   flightNumber: string;
   departureAirport: string;
@@ -27,8 +31,45 @@ export interface Flight {
   notes?: string;
 }
 
+export type ReservationType = 'FLIGHT' | 'HOTEL';
+
+export interface ExpenseDetails {
+  payerMemberId: number;
+  splitMemberIds: number[];
+}
+
+export interface ExpenseSyncResult {
+  reference: string;
+  created: boolean;
+  amount: number;
+  payerMemberId: number;
+  shares: { memberId: number; amount: number }[];
+  demoMode: boolean;
+}
+
+export interface RefundEstimate {
+  bookingAmount: number;
+  feeAmount: number;
+  refundAmount: number;
+}
+
+export interface ComparisonResult {
+  options: {
+    id: number;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    price: number | null;
+  }[];
+}
+
+export interface CoverageResult {
+  missingNights: string[];
+}
+
 export interface Hotel {
   id?: number;
+  reservationStatus?: ReservationStatus;
   name: string;
   address: string;
   city?: string;
