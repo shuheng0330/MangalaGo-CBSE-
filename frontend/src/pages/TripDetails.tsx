@@ -4,6 +4,7 @@ import { tripAPI, flightAPI, hotelAPI, activityAPI, budgetAPI } from '../service
 import type { Trip, Flight, Hotel, Activity, Budget } from '../types';
 import AccommodationCoverage from '../components/AccommodationCoverage';
 import ReservationActions from '../components/ReservationActions';
+import ReservationComparison from '../components/ReservationComparison';
 import { FlightForm, HotelForm } from '../components/ReservationForms';
 import './TripDetails.css';
 
@@ -163,6 +164,7 @@ const TripDetails = () => {
               <h2>Flights</h2>
               <button type="button" className="btn btn-primary" onClick={() => setEditingFlight('new')}>Add Flight</button>
             </div>
+            <ReservationComparison key={id} tripId={Number(id)} type="FLIGHT" reservations={flights} />
             {editingFlight && (
               <FlightForm
                 key={editingFlight === 'new' ? 'new' : editingFlight.id}
@@ -216,6 +218,7 @@ const TripDetails = () => {
               <button type="button" className="btn btn-primary" onClick={() => setEditingHotel('new')}>Add Hotel</button>
             </div>
             <AccommodationCoverage key={id} tripId={Number(id)} hotels={hotels} />
+            <ReservationComparison key={id} tripId={Number(id)} type="HOTEL" reservations={hotels} />
             {editingHotel && (
               <HotelForm
                 key={editingHotel === 'new' ? 'new' : editingHotel.id}

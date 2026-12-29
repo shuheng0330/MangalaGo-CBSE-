@@ -31,6 +31,18 @@ export interface Flight {
   notes?: string;
 }
 
+export type ReservationType = 'FLIGHT' | 'HOTEL';
+
+export interface ComparisonResult {
+  options: {
+    id: number;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    price: number | null;
+  }[];
+}
+
 export interface CoverageResult {
   missingNights: string[];
 }

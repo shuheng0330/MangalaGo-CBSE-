@@ -322,3 +322,40 @@
   margin: 0.5rem 0;
   padding-left: 1.5rem;
 }
+
+.reservation-comparison {
+  margin-bottom: 1.5rem;
+}
+
+.reservation-comparison-options {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.reservation-comparison-options .form-group {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.reservation-comparison-options select {
+  width: 100%;
+}
+
+.reservation-comparison-result {
+  overflow-x: auto;
+  margin-top: 1rem;
+}
+
+.reservation-comparison-result table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.reservation-comparison-result th,
+.reservation-comparison-result td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0.5rem;
+  text-align: left;
+}
