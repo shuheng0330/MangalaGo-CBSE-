@@ -1,8 +1,10 @@
 package com.mangalago.service;
 
+import com.mangalago.model.BookedPeriod;
 import com.mangalago.model.ComparisonResult;
 import com.mangalago.model.CoverageResult;
 import com.mangalago.model.Flight;
+import com.mangalago.model.FlightPackingContext;
 import com.mangalago.model.Hotel;
 import com.mangalago.model.RefundEstimate;
 import com.mangalago.model.ReservationKey;
@@ -19,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -116,6 +119,28 @@ public class ReservationPlanningServiceImpl implements IReservationPlanning {
         BigDecimal total = bookingAmount.setScale(2, RoundingMode.HALF_UP);
         BigDecimal fee = total.multiply(feePercent.movePointLeft(2)).setScale(2, RoundingMode.HALF_UP);
         return new RefundEstimate(total, fee, total.subtract(fee));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookedPeriod> getBookedPeriods(Long tripId, LocalDateTime from, LocalDateTime to) {
+        if (from == null || to == null || !from.isBefore(to)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The end of the window must be after its start.");
+        }
+
+        return flightRepository.findFlightsOverlapping(tripId, ReservationStatus.CONFIRMED, from, to).stream()
+            .map(flight -> new BookedPeriod(flight.getId(), flight.getDepartureTime(), flight.getArrivalTime()))
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FlightPackingContext> getFlightPackingContext(Long tripId) {
+        return flightRepository.findByTripIdAndReservationStatusOrderByDepartureTimeAscIdAsc(
+                tripId, ReservationStatus.CONFIRMED).stream()
+            .map(flight -> new FlightPackingContext(
+                flight.getId(), flight.getFlightNumber(), flight.getDepartureTime(), flight.getCabinAllowanceKg()))
+            .toList();
     }
 
     private BigDecimal hotelBookingAmount(Hotel hotel) {

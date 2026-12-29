@@ -1,10 +1,13 @@
 package com.mangalago.controller;
 
+import com.mangalago.model.BookedPeriod;
 import com.mangalago.model.ComparisonResult;
+import com.mangalago.model.FlightPackingContext;
 import com.mangalago.model.RefundEstimate;
 import com.mangalago.model.ReservationKey;
 import com.mangalago.service.IReservationPlanning;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -28,6 +32,19 @@ public class ReservationPlanningController {
             .map(id -> new ReservationKey(type, id))
             .toList();
         return reservationPlanning.compareReservations(tripId, options);
+    }
+
+    @GetMapping("/trip/{tripId}/booked-periods")
+    public List<BookedPeriod> getBookedPeriods(
+            @PathVariable Long tripId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        return reservationPlanning.getBookedPeriods(tripId, from, to);
+    }
+
+    @GetMapping("/trip/{tripId}/flight-packing-context")
+    public List<FlightPackingContext> getFlightPackingContext(@PathVariable Long tripId) {
+        return reservationPlanning.getFlightPackingContext(tripId);
     }
 
     @GetMapping("/{type}/{id}/refund-estimate")
