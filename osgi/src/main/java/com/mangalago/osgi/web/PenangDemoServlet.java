@@ -10,6 +10,7 @@ import com.mangalago.osgi.reservation.IReservationPlanning;
 import com.mangalago.osgi.reservation.IReservationPlanning.FlightDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.HotelDetails;
 import com.mangalago.osgi.reservation.IReservationPlanning.ReservationKey;
+import com.mangalago.osgi.reservation.ReservationPlanningServiceImpl.InvalidBookingAmountException;
 import com.mangalago.osgi.reservation.ReservationPlanningServiceImpl.InvalidTripDatesException;
 import com.mangalago.osgi.reservation.ReservationStatus;
 import jakarta.servlet.Servlet;
@@ -21,6 +22,7 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
@@ -43,6 +45,7 @@ public final class PenangDemoServlet extends HttpServlet {
     private static final Pattern TRIP = Pattern.compile("/trip/" + POSITIVE_ID);
     private static final Pattern COVERAGE = Pattern.compile("/trip/" + POSITIVE_ID + "/coverage");
     private static final Pattern COMPARISON = Pattern.compile("/trip/" + POSITIVE_ID + "/compare");
+    private static final Pattern REFUND_ESTIMATE = Pattern.compile("/([^/]+)/" + POSITIVE_ID + "/refund-estimate");
     private static final Pattern STATUS = Pattern.compile("/status/(PLANNING|CONFIRMED|COMPLETED|CANCELLED)");
     private static final Pattern RESERVATION_STATUS = Pattern.compile("/" + POSITIVE_ID + "/status");
 
@@ -61,6 +64,12 @@ public final class PenangDemoServlet extends HttpServlet {
                 return getTrip(path);
             }
             if ("/api/reservations".equals(route)) {
+                var refund = REFUND_ESTIMATE.matcher(path);
+                if (refund.matches()) {
+                    var type = ReservationKey.Type.valueOf(refund.group(1));
+                    var key = new ReservationKey(type, Long.parseLong(refund.group(2)));
+                    return reservations.estimateCancellationRefund(key, cancellationFee(request));
+                }
                 return compare(request, id(COMPARISON.matcher(path)));
             }
             var coverage = COVERAGE.matcher(path);
@@ -137,6 +146,15 @@ public final class PenangDemoServlet extends HttpServlet {
         return reservations.compareReservations(tripId, options);
     }
 
+    private static BigDecimal cancellationFee(HttpServletRequest request) {
+        String fee = request.getParameter("feePercent");
+        try {
+            return fee == null ? null : new BigDecimal(fee.trim());
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Enter a valid cancellation fee percentage.");
+        }
+    }
+
     private Object getTrip(String path) throws SQLException {
         if (path.isEmpty() || "/".equals(path)) {
             return trips.trips();
@@ -185,7 +203,7 @@ public final class PenangDemoServlet extends HttpServlet {
             writeJson(response, success, query.run());
         } catch (NoSuchElementException missing) {
             writeJson(response, HttpServletResponse.SC_NOT_FOUND, Map.of("message", missing.getMessage()));
-        } catch (InvalidTripDatesException invalid) {
+        } catch (InvalidTripDatesException | InvalidBookingAmountException invalid) {
             writeJson(response, 422, Map.of("message", invalid.getMessage()));
         } catch (IllegalStateException conflict) {
             writeJson(response, HttpServletResponse.SC_CONFLICT, Map.of("message", conflict.getMessage()));

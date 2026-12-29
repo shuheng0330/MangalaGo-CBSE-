@@ -18,6 +18,10 @@ public interface IReservationPlanning {
     Hotel updateHotelStatus(long id, ReservationStatus status) throws SQLException;
     CoverageResult checkAccommodationCoverage(long tripId) throws SQLException;
     ComparisonResult compareReservations(long tripId, List<ReservationKey> options) throws SQLException;
+    RefundEstimate estimateCancellationRefund(ReservationKey key, BigDecimal feePercent) throws SQLException;
+
+    record RefundEstimate(BigDecimal bookingAmount, BigDecimal feeAmount, BigDecimal refundAmount) {
+    }
 
     record CoverageResult(List<String> missingNights) {
     }

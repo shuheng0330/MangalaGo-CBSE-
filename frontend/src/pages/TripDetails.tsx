@@ -210,7 +210,7 @@ const TripDetails = () => {
                       }}
                     />
                   )}
-                  {!osgiDemo && flight.id !== undefined && (
+                  {flight.id !== undefined && (
                     <ReservationRefundEstimate key={String(flight.price)} type="FLIGHT" id={flight.id} />
                   )}
                   {!osgiDemo && flight.id !== undefined && flight.reservationStatus === 'CONFIRMED' && (
@@ -268,7 +268,7 @@ const TripDetails = () => {
                       }}
                     />
                   )}
-                  {!osgiDemo && hotel.id !== undefined && (
+                  {hotel.id !== undefined && (
                     <ReservationRefundEstimate
                       key={[hotel.pricePerNight, hotel.checkInDate, hotel.checkOutDate].join('/')}
                       type="HOTEL"

@@ -7,9 +7,11 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -139,6 +141,45 @@ public final class ReservationPlanningServiceImpl implements IReservationPlannin
         }
         var optionsById = found.stream().collect(Collectors.toMap(ComparisonResult.Option::id, option -> option));
         return new ComparisonResult(ids.stream().map(optionsById::get).toList());
+    }
+
+    @Override
+    public RefundEstimate estimateCancellationRefund(ReservationKey key, BigDecimal feePercent) throws SQLException {
+        if (feePercent == null || feePercent.signum() < 0 || feePercent.compareTo(BigDecimal.valueOf(100)) > 0
+                || feePercent.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Enter a cancellation fee from 0 to 100% with up to two decimal places.");
+        }
+
+        BigDecimal bookingAmount = switch (key.type()) {
+            case FLIGHT -> bookingPrice(store.flight(key.id())
+                .orElseThrow(() -> new NoSuchElementException("Flight not found.")).price());
+            case HOTEL -> store.hotel(key.id()).map(this::hotelBookingAmount)
+                .orElseThrow(() -> new NoSuchElementException("Hotel not found."));
+        };
+        BigDecimal total = bookingAmount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal fee = total.multiply(feePercent.movePointLeft(2)).setScale(2, RoundingMode.HALF_UP);
+        return new RefundEstimate(total, fee, total.subtract(fee));
+    }
+
+    private BigDecimal hotelBookingAmount(Hotel hotel) {
+        long nights = ChronoUnit.DAYS.between(LocalDate.parse(hotel.checkInDate()), LocalDate.parse(hotel.checkOutDate()));
+        if (nights <= 0) {
+            throw new InvalidBookingAmountException("Set checkout after check-in to calculate the booking amount.");
+        }
+        return bookingPrice(hotel.pricePerNight()).multiply(BigDecimal.valueOf(nights));
+    }
+
+    private static BigDecimal bookingPrice(BigDecimal price) {
+        if (price == null || price.signum() < 0) {
+            throw new InvalidBookingAmountException("Save a valid booking price first.");
+        }
+        return price;
+    }
+
+    public static final class InvalidBookingAmountException extends RuntimeException {
+        private InvalidBookingAmountException(String message) {
+            super(message);
+        }
     }
 
     public static final class InvalidTripDatesException extends RuntimeException {
